@@ -9,7 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from models import Counter, Document, Service, ServiceDocument, Ticket, User, db
-from queries import waiting_list
+from queries import queue_position, waiting_list
 
 load_dotenv()
 
@@ -34,15 +34,6 @@ def wait_estimate(ahead, avg_minutes):
         return f"under {avg_minutes} minutes"
     return f"about {ahead * avg_minutes} minutes"
 
-def people_ahead(t):
-    """Count tickets still waiting for the same service that joined before t."""
-    stmt = (db.select(func.count())
-            .select_from(Ticket)
-            .where(Ticket.service_id == t.service_id,
-                   Ticket.status == "waiting",
-                   Ticket.created_at < t.created_at))
-    return db.session.scalar(stmt)
-
 @app.route("/")
 def index():
     # render_template looks inside the templates/ folder and passes
@@ -52,9 +43,10 @@ def index():
 @app.get("/queue/<int:ticket_id>")
 def ticket(ticket_id):
     t = db.get_or_404(Ticket, ticket_id)
-    ahead = people_ahead(t)
-    return render_template("ticket.html", ticket=t, service=t.service, ahead=ahead,
-                           wait_text=wait_estimate(ahead, t.service.avg_minutes))
+    position, in_line = queue_position(t.id)
+    wait_text = wait_estimate(position - 1, t.service.avg_minutes) if position else None
+    return render_template("ticket.html", ticket=t, service=t.service,
+                           position=position, in_line=in_line, wait_text=wait_text)
 
 @app.post("/queue/<int:ticket_id>/leave")
 def leave(ticket_id):
@@ -319,9 +311,10 @@ def counter_delete(counter_id):
 @app.get("/queue/<int:ticket_id>/status.json")
 def ticket_status(ticket_id):
     t = db.get_or_404(Ticket, ticket_id)
-    ahead = people_ahead(t)
-    return {"status": t.status, "ahead": ahead,
-            "wait_text": wait_estimate(ahead, t.service.avg_minutes)}
+    position, in_line = queue_position(t.id)
+    wait_text = wait_estimate(position - 1, t.service.avg_minutes) if position else None
+    return {"status": t.status, "position": position, "in_line": in_line,
+            "wait_text": wait_text}
 
 @app.route("/hello")
 def hello():
