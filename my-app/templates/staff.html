@@ -101,11 +101,6 @@
                             aria-label="Mark ticket {{ t.id }} as no-show">No-show</button>
                   </form>
                 {% endif %}
-                <form method="post" action="{{ url_for('delete_ticket', ticket_id=t.id) }}"
-                      data-confirm="Delete ticket {{ t.id }}? This cannot be undone.">
-                  <button type="submit" class="btn py-2 btn-outline-secondary"
-                          aria-label="Delete ticket {{ t.id }}">Delete</button>
-                </form>
               </div>
             </td>
           </tr>
