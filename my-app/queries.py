@@ -5,6 +5,7 @@ from models import Ticket, db
 
 WAITING_LIST = text("""
     SELECT t.id,
+           t.service_id,
            u.name  AS person,
            s.name  AS service,
            t.status,
@@ -25,6 +26,22 @@ WAITING_LIST = text("""
 
 def waiting_list(service_id=None):
     return db.session.execute(WAITING_LIST, {"service_id": service_id}).mappings().all()
+
+
+def call_next(service_id):
+    """Call the oldest waiting ticket for a service. Two staff can never get the same one."""
+    stmt = (db.select(Ticket)
+            .filter_by(service_id=service_id, status="waiting")
+            .order_by(Ticket.created_at, Ticket.id)
+            .limit(1)
+            .with_for_update(skip_locked=True))
+    t = db.session.scalars(stmt).first()
+    if t is None:
+        return None
+    t.status = "called"
+    t.called_at = db.func.now()
+    db.session.commit()
+    return t
 
 POSITION = text("""
     WITH line AS (

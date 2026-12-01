@@ -9,6 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from models import Counter, Document, Service, ServiceDocument, Ticket, User, db
+from queries import call_next as call_next_ticket
 from queries import daily_summary, queue_position, service_outcomes, services_today, waiting_list
 
 load_dotenv()
@@ -188,16 +189,10 @@ def staff_action(ticket_id, action):
 @app.post("/staff/call-next")
 def call_next():
     service_id = request.form.get("service_id", type=int)
-    stmt = db.select(Ticket).filter_by(status="waiting")
-    if service_id:
-        stmt = stmt.filter_by(service_id=service_id)
-    t = db.session.scalar(stmt.order_by(Ticket.created_at).limit(1))
+    t = call_next_ticket(service_id) if service_id else None
     if t is None:
-        flash("No one is waiting right now.", "info")
+        flash("No one is waiting for that service.", "info")
     else:
-        t.status = "called"
-        t.called_at = func.now()
-        db.session.commit()
         flash(f"Ticket #{t.id} called.", "info")
     return redirect(url_for("staff_dashboard", service_id=service_id))
 

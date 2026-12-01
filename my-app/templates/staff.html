@@ -11,13 +11,27 @@
     <span class="badge text-bg-secondary fs-6">{{ waiting|length }} waiting</span>
   </h1>
 
-  {% if waiting %}
+  {% if waiting and selected %}
     <form method="post" action="{{ url_for('call_next') }}">
-      {% if selected %}<input type="hidden" name="service_id" value="{{ selected }}">{% endif %}
+      <input type="hidden" name="service_id" value="{{ selected }}">
       <button type="submit" class="btn btn-primary btn-lg">
         Call next (#{{ waiting[0].id }})
       </button>
     </form>
+  {% elif waiting %}
+    <div class="d-flex flex-wrap gap-2">
+      {% for s in services %}
+        {% set first = waiting|selectattr("service_id", "equalto", s.id)|first %}
+        {% if first %}
+          <form method="post" action="{{ url_for('call_next') }}">
+            <input type="hidden" name="service_id" value="{{ s.id }}">
+            <button type="submit" class="btn btn-primary">
+              Call next: {{ s.name }} (#{{ first.id }})
+            </button>
+          </form>
+        {% endif %}
+      {% endfor %}
+    </div>
   {% else %}
     <button type="button" class="btn btn-primary btn-lg" disabled>Call next</button>
   {% endif %}
