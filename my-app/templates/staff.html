@@ -5,8 +5,8 @@
 {% block content %}
 {% set waiting = queue|selectattr("status", "equalto", "waiting")|list %}
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <h1 class="h3 mb-0">
+<div class="page-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <h1>
     Queue operations
     <span class="badge text-bg-secondary fs-6">{{ waiting|length }} waiting</span>
   </h1>
@@ -40,7 +40,7 @@
 
 {% if queue %}
   <div class="table-responsive">
-    <table class="table table-striped align-middle">
+    <table class="table align-middle">
       <caption>Tickets waiting or called{% for s in services if s.id == selected %} for {{ s.name }}{% endfor %}</caption>
       <thead>
         <tr>
@@ -60,7 +60,7 @@
             <td>{{ t.service.name }}</td>
             <td>{{ t.created_at|local }}</td>
             <td>
-              <span class="badge {{ 'text-bg-primary' if t.status == 'called' else 'text-bg-warning' }}">
+              <span class="badge status-{{ t.status }}">
                 {{ t.status|capitalize }}
               </span>
             </td>

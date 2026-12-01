@@ -3,27 +3,22 @@
 {% block title %}Ticket #{{ ticket.id }} · Qonnect{% endblock %}
 
 {% block content %}
-<h1 class="h3 mb-3 text-center">My ticket</h1>
 <div class="row justify-content-center">
   <div class="col-12 col-md-8 col-lg-6">
-    <div class="card shadow-sm">
-      <div class="card-body text-center">
+    <h1 class="page-header text-center">My ticket</h1>
+    <div class="info-panel">
+      <div class="text-center">
         <p class="text-body-secondary mb-1">Your ticket number</p>
-        <p class="display-1 fw-bold mb-2">#{{ ticket.id }}</p>
-        <p class="h5 mb-3">{{ service.name }}</p>
+        <div class="ticket-block">
+          <p class="ticket-block-service">{{ service.name }}</p>
+          <p class="ticket-block-number">#{{ ticket.id }}</p>
+        </div>
         <p class="text-body-secondary mb-3">Joined {{ ticket.created_at|local }}</p>
 
         <div id="live-status" aria-live="polite">
-          {% set badge = {
-            "waiting": "text-bg-warning",
-            "called": "text-bg-primary",
-            "served": "text-bg-success",
-            "no-show": "text-bg-secondary",
-            "left": "text-bg-secondary"
-          } %}
           <p class="mb-2">
             Status:
-            <span id="status-badge" class="badge {{ badge.get(ticket.status, 'text-bg-light') }} fs-6">{{ ticket.status|capitalize }}</span>
+            <span id="status-badge" class="badge status-{{ ticket.status }} fs-6">{{ ticket.status|capitalize }}</span>
           </p>
 
           <p id="status-message" class="lead mb-0">
@@ -61,7 +56,7 @@
         <a class="btn btn-outline-primary py-2" href="{{ url_for('ticket', ticket_id=ticket.id) }}">Refresh status</a>
       </div>
 
-      <div class="card-footer d-flex justify-content-between align-items-center">
+      <div class="info-panel-footer d-flex justify-content-between align-items-center">
         <a href="{{ url_for('index') }}">&larr; Home</a>
                 {% if ticket.status == "waiting" %}
           <form method="post" action="{{ url_for('leave', ticket_id=ticket.id) }}">
@@ -77,13 +72,6 @@
 {% block scripts %}
 <script>
   const statusUrl = "{{ url_for('ticket_status', ticket_id=ticket.id) }}";
-  const badgeClasses = {
-    "waiting": "text-bg-warning",
-    "called": "text-bg-primary",
-    "served": "text-bg-success",
-    "no-show": "text-bg-secondary",
-    "left": "text-bg-secondary"
-  };
     let last = { status: "{{ ticket.status }}", ahead: Number("{{ ahead }}") };
 
   function statusMessage(data) {
@@ -113,7 +101,7 @@
       if (data.status !== last.status || data.ahead !== last.ahead) {
         const badge = document.getElementById("status-badge");
         badge.textContent = data.status.charAt(0).toUpperCase() + data.status.slice(1);
-        badge.className = "badge fs-6 " + (badgeClasses[data.status] || "text-bg-light");
+        badge.className = "badge fs-6 status-" + data.status;
         document.getElementById("status-message").textContent = statusMessage(data);
         document.getElementById("wait-text").textContent = data.wait_text;
         document.getElementById("wait-estimate").hidden = data.status !== "waiting";

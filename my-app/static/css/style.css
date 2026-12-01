@@ -1,70 +1,229 @@
-/* Colors borrowed from the Week 2 slide deck */
+/* Design tokens borrowed from the MSU-IIT website (.scratch/ui-redesign/spec.md).
+   The site's #777 and #717171 greys fail WCAG AA, so #6e6e6e and #5f574f replace them. */
 :root {
-  --navy: #16223A;
-  --paper: #F6F4EE;
-  --card: #FFFDF8;
-  --teal: #2D6F78;
-  --orange: #B4501E;
+  --qn-maroon: #941a1e;
+  --qn-maroon-deep: #830006;
+  --qn-maroon-edge: #7e0108;
+  --qn-maroon-hover: #640000;
+  --qn-cream: #f4f3eb;
+  --qn-rule: #dfdfdf;
+  --qn-rule-light: #dddddd;
+  --qn-footer-dark: #19160e;
+  --qn-ink: #333333;
+  --qn-body-copy: #6e6e6e;
+  --qn-muted-brown: #5f574f;
+
+  --bs-primary: var(--qn-maroon);
+  --bs-primary-rgb: 148, 26, 30;
+  --bs-link-color: var(--qn-maroon);
+  --bs-link-color-rgb: 148, 26, 30;
+  --bs-link-hover-color: var(--qn-maroon);
+  --bs-link-hover-color-rgb: 148, 26, 30;
+  --bs-body-font-family: "Source Sans 3", "Source Sans Pro", "Helvetica Neue", Arial, sans-serif;
+  --bs-body-line-height: 1.6;
+  --bs-body-color: var(--qn-ink);
+  --bs-body-color-rgb: 51, 51, 51;
+  --bs-secondary-color: var(--qn-body-copy);
+  --bs-heading-color: var(--qn-maroon);
+  --bs-border-color: var(--qn-rule);
+  --bs-border-radius: 4px;
+  --bs-focus-ring-color: rgba(148, 26, 30, 0.35);
 }
 
-body {
+/* Cream page; --bs-body-bg stays white so inputs and cards stand out on it. */
+body { background: var(--qn-cream); }
+
+h1, h2, h3, h4, h5, h6,
+.h1, .h2, .h3, .h4, .h5, .h6 { font-weight: 300; }
+
+/* Links are never underlined; hover only dims them. */
+a {
+  text-decoration: none;
+  transition: color 0.2s linear, opacity 0.2s linear;
+}
+a:hover { opacity: 0.9; }
+
+/* Header: red brand band over the dark justified menu */
+.brand-band {
+  background: linear-gradient(to bottom, var(--qn-maroon-edge), var(--qn-maroon-deep) 30%,
+                              var(--qn-maroon-deep) 70%, var(--qn-maroon-edge));
+  border-top: 2px solid #850f13;
+  border-bottom: 1px solid #4a0000;
+  padding: 20px 0;
+}
+.brand-name {
+  color: #fff;
+  font-size: 2rem;
+  font-weight: 300;
+  line-height: 1.2;
+}
+.brand-name:hover { color: #fff; }
+
+/* Centre the name over the first menu column so it lines up with "Join the queue". */
+@media (min-width: 768px) {
+  .brand-name {
+    display: inline-block;
+    width: 25%;
+    text-align: center;
+  }
+}
+
+/* .navbar.main-menu outranks Bootstrap's .navbar[data-bs-theme=dark] colours */
+.navbar.main-menu {
+  --bs-navbar-padding-y: 0;
+  --bs-navbar-color: var(--qn-rule-light);
+  --bs-navbar-hover-color: var(--qn-ink);
+  --bs-navbar-active-color: var(--qn-ink);
+  background: linear-gradient(to bottom, #111, #141414 30%, #141414 70%, #111);
+}
+.main-menu .navbar-toggler { margin: 0.375rem 0 0.375rem auto; }
+.main-menu .nav-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  font-size: 1.1rem;
+  transition: color 0.1s linear, background-color 0.1s linear;
+}
+.main-menu .nav-link:hover,
+.main-menu .nav-link:focus-visible,
+.main-menu .nav-link.active {
+  background: #fff;
+  color: var(--qn-ink);
+  opacity: 1;
+}
+
+@media (max-width: 767.98px) {
+  .main-menu .nav-item { border-top: 1px solid #222; }
+  .main-menu .nav-link {
+    justify-content: flex-start;
+    padding: 10px 15px;
+  }
+  .main-menu .nav-link:hover,
+  .main-menu .nav-link:focus-visible,
+  .main-menu .nav-link.active {
+    background: var(--qn-ink);
+    color: #fff;
+  }
+}
+
+/* Page header: light maroon title over a thin rule */
+.page-header {
+  margin: 30px 0 20px;
+  padding: 4px 0 9px;
+  border-bottom: 1px solid var(--qn-rule-light);
+  color: var(--qn-maroon);
+  font-size: 1.875rem;
+  font-weight: 300;
+  transition: background-color 0.2s linear, box-shadow 0.2s linear;
+}
+/* The side shadows widen the tint without moving the title text or the rule. */
+.page-header:hover {
+  background: #eae9e1;
+  box-shadow: -10px 0 #eae9e1, 10px 0 #eae9e1;
+}
+.page-header h1 {
   margin: 0;
-  font-family: "IBM Plex Sans", Arial, sans-serif;
-  background: var(--paper);
-  color: #1B2438;
+  font-size: inherit;
 }
 
-header {
-  background: var(--navy);
-  color: var(--paper);
-  padding: 1.5rem 2rem;
-}
-
-header h1 { margin: 0; }
-header a { color: var(--paper); text-decoration: none; }
-.tagline { margin: 0.25rem 0 0; color: #C5CEDD; }
-
-main {
-  max-width: 720px;
-  margin: 2rem auto;
-  padding: 0 1rem;
-}
-
-h2 { color: var(--teal); }
-
-.tickets { list-style: none; padding: 0; }
-.tickets li {
-  background: var(--card);
-  border: 1px solid #E2DED3;
-  border-radius: 8px;
-  padding: 0.75rem 1rem;
-  margin-bottom: 0.5rem;
-}
-.tickets a { color: var(--orange); font-weight: 600; }
-
-code { background: #ECE8DE; padding: 0 0.3rem; border-radius: 4px; }
-
-footer {
-  text-align: center;
-  color: #5A6272;
-  padding: 2rem 0;
-}
-
-:root {
-  --bs-link-color-rgb: 10, 88, 202;
-  --bs-link-hover-color-rgb: 8, 66, 152;
+/* Buttons and form controls in maroon */
+.btn-primary {
+  --bs-btn-bg: var(--qn-maroon);
+  --bs-btn-border-color: var(--qn-maroon);
+  --bs-btn-hover-bg: var(--qn-maroon-hover);
+  --bs-btn-hover-border-color: var(--qn-maroon-hover);
+  --bs-btn-active-bg: var(--qn-maroon-hover);
+  --bs-btn-active-border-color: var(--qn-maroon-hover);
+  --bs-btn-disabled-bg: var(--qn-maroon);
+  --bs-btn-disabled-border-color: var(--qn-maroon);
+  --bs-btn-focus-shadow-rgb: 148, 26, 30;
 }
 
 .btn-outline-primary {
-  --bs-btn-color: #0a58ca;
-  --bs-btn-border-color: #0a58ca;
+  --bs-btn-color: var(--qn-maroon);
+  --bs-btn-border-color: var(--qn-maroon);
+  --bs-btn-hover-bg: var(--qn-maroon);
+  --bs-btn-hover-border-color: var(--qn-maroon);
+  --bs-btn-active-bg: var(--qn-maroon-hover);
+  --bs-btn-active-border-color: var(--qn-maroon-hover);
+  --bs-btn-focus-shadow-rgb: 148, 26, 30;
 }
 
 .btn-outline-danger {
   --bs-btn-color: #b02a37;
   --bs-btn-border-color: #b02a37;
 }
+.form-control:focus,
+.form-select:focus,
+.form-check-input:focus {
+  border-color: #c9787b;
+  box-shadow: 0 0 0 0.25rem var(--bs-focus-ring-color);
+}
+.form-check-input:checked {
+  background-color: var(--qn-maroon);
+  border-color: var(--qn-maroon);
+}
 
-.navbar .nav-link {
-  color: rgba(255, 255, 255, 0.9);
+/* Flat tables: thin rules, maroon header text */
+.table {
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--qn-ink);
+  --bs-table-border-color: var(--qn-rule);
+}
+.table > thead th {
+  color: var(--qn-maroon);
+  font-weight: 600;
+}
+
+/* "Brief Info" panel: no border, square corners. White, since the page itself is cream. */
+.info-panel {
+  background: #fff;
+  padding: 1.25rem;
+  --bs-secondary-color: var(--qn-muted-brown);
+}
+.info-panel-footer {
+  border-top: 1px solid var(--qn-rule);
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+}
+
+/* Ticket number styled like the site's event date block */
+.ticket-block {
+  max-width: 16rem;
+  margin: 0 auto 1rem;
+}
+.ticket-block-service {
+  margin: 0;
+  padding: 0.375rem 0.75rem;
+  background: var(--qn-maroon);
+  color: #eee;
+  font-weight: 600;
+}
+.ticket-block-number {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  background: #fff;
+  border: 1px solid var(--qn-rule);
+  border-top: 0;
+  color: var(--qn-ink);
+  font-size: 4rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+/* Status badges: each status has its own colour, and the word is always shown */
+.status-waiting { background: #ffc107; color: #000; }
+.status-called { background: var(--qn-maroon); color: #fff; }
+.status-served { background: #146c43; color: #fff; }
+.status-no-show { background: #495057; color: #fff; }
+.status-left { background: #fff; color: var(--qn-muted-brown); border: 1px solid var(--qn-muted-brown); }
+
+.site-footer {
+  background: var(--qn-footer-dark);
+  color: var(--qn-rule-light);
+  padding: 1rem 0;
+  font-size: 0.875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }

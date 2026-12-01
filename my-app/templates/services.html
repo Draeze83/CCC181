@@ -3,7 +3,7 @@
 {% block title %}Manage services · Qonnect{% endblock %}
 
 {% block content %}
-<h1 class="h3 mb-3">Manage services</h1>
+<h1 class="page-header">Manage services</h1>
 
 <div class="card mb-4">
   <div class="card-body">
@@ -69,7 +69,7 @@
             <div class="d-flex gap-2">
               <form id="edit-{{ s.id }}" method="post"
                     action="{{ url_for('service_edit', service_id=s.id) }}">
-                <button type="submit" class="btn py-2 btn-outline-primary"
+                <button type="submit" class="btn py-2 btn-success"
                         aria-label="Save {{ s.name }}">Save</button>
               </form>
               <form method="post" action="{{ url_for('service_delete', service_id=s.id) }}"
