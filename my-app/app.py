@@ -9,7 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from models import Counter, Document, Service, ServiceDocument, Ticket, User, db
-from queries import queue_position, waiting_list
+from queries import daily_summary, queue_position, service_outcomes, services_today, waiting_list
 
 load_dotenv()
 
@@ -157,6 +157,11 @@ def staff_dashboard():
     queue = waiting_list(service_id)
     return render_template("staff.html", queue=queue, services=all_services(),
                            selected=service_id)
+
+@app.get("/staff/reports")
+def staff_reports():
+    return render_template("reports.html", days=daily_summary(), services=services_today(),
+                           outcomes=service_outcomes())
 
 STAFF_ACTIONS = {"call": "called", "serve": "served", "no-show": "no-show"}
 # FR-13: the status a ticket must have before each change

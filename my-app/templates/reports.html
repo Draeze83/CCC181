@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block title %}Reports · Qonnect{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>Reports</h1>
+</div>
+
+{% if not days %}
+  <div class="alert alert-light border text-center" role="status">
+    <p class="h5 mb-1">No tickets yet.</p>
+    <p class="mb-0 text-body-secondary">Reports will fill in once students start joining the queue.</p>
+  </div>
+{% else %}
+  <div class="table-responsive mb-4">
+    <table class="table align-middle">
+      <caption>Last 7 days with tickets (Philippine time)</caption>
+      <thead>
+        <tr>
+          <th scope="col">Day</th>
+          <th scope="col">Joined</th>
+          <th scope="col">Served</th>
+          <th scope="col">No-show</th>
+          <th scope="col">Left</th>
+          <th scope="col">Served %</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in days %}
+          <tr>
+            <th scope="row">{{ d.day.strftime("%b %d, %Y") }}</th>
+            <td>{{ d.joined }}</td>
+            <td>{{ d.served }}</td>
+            <td>{{ d.no_show }}</td>
+            <td>{{ d.left_queue }}</td>
+            <td>{{ d.served_pct }}%</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
+
+<div class="table-responsive mb-4">
+  <table class="table align-middle">
+    <caption>Today by service</caption>
+    <thead>
+      <tr>
+        <th scope="col">Service</th>
+        <th scope="col">Tickets</th>
+        <th scope="col">Average wait</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for s in services %}
+        <tr>
+          <th scope="row">{{ s.name }}</th>
+          <td>{{ s.tickets }}</td>
+          <td>{% if s.avg_wait is none %}–{% else %}{{ (s.avg_wait.total_seconds() // 60)|int }} min{% endif %}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<h2 class="h4">Finished tickets per service</h2>
+{% if outcomes %}
+  <div class="table-responsive">
+    <table class="table align-middle">
+      <caption>Served, no-show and left per service per day, last 7 days (FR-17)</caption>
+      <thead>
+        <tr>
+          <th scope="col">Day</th>
+          <th scope="col">Service</th>
+          <th scope="col">Served</th>
+          <th scope="col">No-show</th>
+          <th scope="col">Left</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for o in outcomes %}
+          <tr>
+            <th scope="row">{{ o.day.strftime("%b %d, %Y") }}</th>
+            <td>{{ o.service }}</td>
+            <td>{{ o.served }}</td>
+            <td>{{ o.no_show }}</td>
+            <td>{{ o.left_queue }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <p class="text-body-secondary">No tickets were served, marked no-show or left in the last 7 days.</p>
+{% endif %}
+{% endblock %}

@@ -63,6 +63,9 @@
               <span class="badge status-{{ t.status }}">
                 {{ t.status|capitalize }}
               </span>
+              {% if t.waiting_long %}
+                <span class="badge text-bg-danger">Waiting long</span>
+              {% endif %}
             </td>
             <td>
               <div class="d-flex flex-wrap gap-2">
