@@ -10,7 +10,7 @@
 | **Student ID** | 2024-0013 |
 | **Section** | CS3 |
 | **Date** | December 2, 2026 |
-| **Pull request** | TODO: https://github.com/Draeze83/CCC181/pull/<number> |
+| **Pull request** | https://github.com/Draeze83/CCC181/pull/9 |
 
 ## Plan
 
