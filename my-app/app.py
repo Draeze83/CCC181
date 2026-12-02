@@ -10,7 +10,8 @@ from sqlalchemy.exc import IntegrityError
 
 from models import Counter, Document, Service, ServiceDocument, Ticket, User, db
 from queries import call_next as call_next_ticket
-from queries import daily_summary, queue_position, service_outcomes, services_today, waiting_list
+from queries import (daily_summary, queue_position, required_documents, service_outcomes,
+                     services_today, waiting_list)
 
 load_dotenv()
 
@@ -73,9 +74,17 @@ def active_services():
     stmt = db.select(Service).filter_by(is_active=True).order_by(Service.name)
     return db.session.scalars(stmt).all()
 
+def documents_by_service():
+    # FR-12: what to bring, grouped so the Join page can show the chosen service's list
+    grouped = {}
+    for row in required_documents():
+        grouped.setdefault(row.service_id, []).append(row)
+    return grouped
+
 @app.get("/join")
 def join_form():
-    return render_template("join.html", services=active_services(), form={})
+    return render_template("join.html", services=active_services(),
+                           documents=documents_by_service(), form={})
 
 @app.post("/join")
 def join():
@@ -128,7 +137,7 @@ def join():
     if errors:
         flash("Please fix the highlighted fields.", "danger")
         return render_template("join.html", services=active_services(),
-                               form=form, errors=errors), 400
+                               documents=documents_by_service(), form=form, errors=errors), 400
 
     if user is None:
         user = User(name=name, email=email, student_id=student_id)
@@ -151,7 +160,7 @@ def join():
         db.session.rollback()
         flash("Something went wrong saving your ticket. Please try again.", "danger")
         return render_template("join.html", services=active_services(),
-                               form=form, errors={}), 409
+                               documents=documents_by_service(), form=form, errors={}), 409
 
     flash(f"You joined the queue. Your ticket is #{ticket.id}.", "success")
     return redirect(url_for("ticket", ticket_id=ticket.id))
@@ -333,7 +342,53 @@ def seed():
         if exists is None:
             db.session.add(Service(name=name, prefix=prefix, avg_minutes=minutes))
     db.session.commit()
+    seed_requirements()
     print("Services are ready.")
+
+# FR-12: sample instructions and documents. Check them against the offices' own lists.
+REQUIREMENTS = {
+    "Enrollment": (
+        "Bring your pre-enlistment form signed by your adviser. "
+        "Settle any unpaid balance at the Cashier first.",
+        [("Student ID", 1), ("Pre-enlistment form signed by adviser", 1)]),
+    "Document Requests": (
+        "Fill in the request form and pay the fee at the Cashier before you queue. "
+        "Bring the official receipt.",
+        [("Student ID", 1), ("Document request form", 1), ("Official receipt", 1)]),
+    "Payments and Fees": (
+        "Bring your statement of account. Pay the exact amount if you can.",
+        [("Student ID", 1), ("Statement of account", 1)]),
+    "Student Records": (
+        "Say which record you need to see or correct. For a name correction, "
+        "bring your PSA birth certificate and a photocopy.",
+        [("Student ID", 1), ("PSA birth certificate (original and photocopy)", 2)]),
+    "Registration": (
+        "Bring your assessment form from enrollment.",
+        [("Student ID", 1), ("Assessment form", 1)]),
+    "Clearance Verification": (
+        "Get every signature on your clearance form before you queue.",
+        [("Student ID", 1), ("Clearance form with all signatures", 1)]),
+}
+
+def seed_requirements():
+    """Fill in empty instructions and add missing document links. Safe to run again."""
+    for service_name, (instructions, documents) in REQUIREMENTS.items():
+        service = db.session.scalar(db.select(Service).filter_by(name=service_name))
+        if service is None:
+            continue
+        if not service.instructions:
+            service.instructions = instructions
+        for doc_name, copies in documents:
+            doc = db.session.scalar(db.select(Document).filter_by(name=doc_name))
+            if doc is None:
+                doc = Document(name=doc_name)
+                db.session.add(doc)
+                db.session.flush()
+            link = db.session.get(ServiceDocument, (service.id, doc.id))
+            if link is None:
+                db.session.add(ServiceDocument(service_id=service.id, document_id=doc.id,
+                                               copies=copies))
+    db.session.commit()
 
 if __name__ == "__main__":
     # Lets you also start the app with: python app.py

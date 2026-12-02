@@ -14,6 +14,7 @@ The examples on this page are real responses copied from a Postman run.
 | Method and path | Purpose | Success | Errors | Requirement |
 | --- | --- | --- | --- | --- |
 | [`GET /api/v1/services`](#get-apiv1services) | List active services | 200 | 405 | FR-11 |
+| [`GET /api/v1/services/{id}`](#get-apiv1servicesid) | One service with its instructions and required documents | 200 | 404 | FR-12 |
 | [`GET /api/v1/tickets`](#get-apiv1tickets) | List tickets, filtered by status and service, and paged | 200 | 400 | FR-07 |
 | [`POST /api/v1/tickets`](#post-apiv1tickets) | Join the queue | 201 | 400, 409, 422 | FR-01, FR-02, FR-14 |
 | [`GET /api/v1/tickets/{id}`](#get-apiv1ticketsid) | One ticket with its status and place in line | 200 | 404 | FR-03, FR-05 |
@@ -22,7 +23,7 @@ The examples on this page are real responses copied from a Postman run.
 | [`GET /api/v1/counters`](#get-apiv1counters) | List counters | 200 | 405 | FR-15 |
 | [`POST /api/v1/counters`](#post-apiv1counters) | Add a counter | 201 | 400, 409, 422 | FR-15 |
 
-The Week 6 plan ([`week6/plan.md`](week6/plan.md)) also lists `GET`, `POST`, `PATCH` and `DELETE` for single services and `PATCH /api/v1/users/{id}`. They are not built yet; this page will add them when they are.
+The Week 6 plan ([`week6/plan.md`](week6/plan.md)) also lists `POST`, `PATCH` and `DELETE` for single services and `PATCH /api/v1/users/{id}`. They are not built yet; this page will add them when they are.
 
 There is no `DELETE /api/v1/tickets/{id}`. Tickets are never deleted, because the daily report (FR-17) counts every one. A student who leaves gets `status: "left"` and staff mark a mistake as `no-show`, both through `PATCH`.
 
@@ -85,6 +86,29 @@ List the services students can join, sorted by name. Switched-off services are l
 
 ```json
 { "status": 405, "title": "Method Not Allowed" }
+```
+
+---
+
+### GET /api/v1/services/{id}
+
+One service with what a student must read before joining (FR-12): its instructions, and each required document with how many copies to bring. A switched-off service returns 404, the same as one that does not exist.
+
+**200 OK** · `GET /api/v1/services/4`
+
+```json
+{ "avg_minutes": 5, "id": 4, "name": "Student Records",
+  "instructions": "Say which record you need to see or correct. For a name correction, bring your PSA birth certificate and a photocopy.",
+  "documents": [
+    { "copies": 2, "name": "PSA birth certificate (original and photocopy)" },
+    { "copies": 1, "name": "Student ID" }
+  ] }
+```
+
+**404 Not Found** · `GET /api/v1/services/999999`
+
+```json
+{ "status": 404, "title": "Not Found" }
 ```
 
 ---

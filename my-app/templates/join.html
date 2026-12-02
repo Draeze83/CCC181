@@ -49,6 +49,25 @@
         <div id="service_id-error" class="invalid-feedback">{{ errors.service_id }}</div>
       </div>
 
+      {# FR-12: what to bring for the chosen service. main.js shows the matching block. #}
+      <div aria-live="polite">
+        {% for s in services if s.instructions or documents[s.id] %}
+          <section class="info-panel mb-3" data-service-id="{{ s.id }}"
+                   aria-label="What to bring for {{ s.name }}"
+                   {% if form.get('service_id') != s.id|string %}hidden{% endif %}>
+            <h2 class="h5">What to bring for {{ s.name }}</h2>
+            {% if s.instructions %}<p>{{ s.instructions }}</p>{% endif %}
+            {% if documents[s.id] %}
+              <ul class="mb-0">
+                {% for d in documents[s.id] %}
+                  <li>{{ d.name }}: {{ d.copies }} {{ "copy" if d.copies == 1 else "copies" }}</li>
+                {% endfor %}
+              </ul>
+            {% endif %}
+          </section>
+        {% endfor %}
+      </div>
+
       <div class="form-check mb-3">
         <input id="has_documents" name="has_documents" type="checkbox" required
                class="form-check-input {% if errors.has_documents %}is-invalid{% endif %}"

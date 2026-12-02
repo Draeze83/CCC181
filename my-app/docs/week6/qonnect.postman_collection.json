@@ -78,6 +78,82 @@
 						}
 					},
 					"response": []
+				},
+				{
+					"name": "Get service",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+									"pm.test(\"returns the service with its instructions and required documents\", () => {",
+									"  const body = pm.response.json();",
+									"  pm.expect(body).to.have.all.keys(\"id\", \"name\", \"avg_minutes\", \"instructions\", \"documents\");",
+									"  pm.expect(body.id).to.eql(pm.collectionVariables.get(\"service_id\"));",
+									"  pm.expect(body.instructions).to.be.a(\"string\");",
+									"  pm.expect(body.documents).to.be.an(\"array\").that.is.not.empty;",
+									"  pm.expect(body.documents[0]).to.have.all.keys(\"name\", \"copies\");",
+									"  pm.expect(body.documents[0].copies).to.be.above(0);",
+									"});"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/v1/services/{{service_id}}",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"services",
+								"{{service_id}}"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get service - not found (404)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+									"pm.test(\"problem body says Not Found\", () => {",
+									"  const body = pm.response.json();",
+									"  pm.expect(body.status).to.eql(404);",
+									"  pm.expect(body.title).to.be.a(\"string\");",
+									"});"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/v1/services/999999",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"services",
+								"999999"
+							]
+						}
+					},
+					"response": []
 				}
 			]
 		},

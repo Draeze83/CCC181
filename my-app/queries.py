@@ -120,3 +120,22 @@ SERVICE_OUTCOMES = text("""
 
 def service_outcomes():
     return db.session.execute(SERVICE_OUTCOMES).mappings().all()
+
+
+# FR-12: what to bring, and how many copies, for each active service.
+# One query for every service on the Join page, or one service for the API.
+REQUIRED_DOCUMENTS = text("""
+    SELECT s.id AS service_id,
+           d.name,
+           sd.copies
+    FROM services s
+    JOIN service_documents sd ON sd.service_id = s.id
+    JOIN documents d          ON d.id = sd.document_id
+    WHERE s.is_active
+      AND (CAST(:service_id AS integer) IS NULL OR s.id = :service_id)
+    ORDER BY s.id, d.name
+""")
+
+
+def required_documents(service_id=None):
+    return db.session.execute(REQUIRED_DOCUMENTS, {"service_id": service_id}).mappings().all()

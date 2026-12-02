@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import HTTPException
 
 from models import Counter, Service, Ticket, User, db
-from queries import call_next, queue_position
+from queries import call_next, queue_position, required_documents
 
 api = Blueprint("api", __name__, url_prefix="/api/v1")
 
@@ -63,6 +63,17 @@ def ticket_json(t):
 def list_services():
     stmt = db.select(Service).filter_by(is_active=True).order_by(Service.name)
     return [service_json(s) for s in db.session.scalars(stmt)]
+
+
+@api.get("/services/<int:service_id>")
+def get_service(service_id):
+    # FR-12: what a student reads before joining. A switched-off service is
+    # treated as missing, the same as in the list above and validate_ticket().
+    s = db.get_or_404(Service, service_id)
+    if not s.is_active:
+        return problem(404, "Not Found")
+    documents = [{"name": d.name, "copies": d.copies} for d in required_documents(s.id)]
+    return {**service_json(s), "instructions": s.instructions, "documents": documents}
 
 
 STATUSES = {"waiting", "called", "served", "no-show", "left"}
