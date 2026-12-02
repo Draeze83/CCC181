@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/counters"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{ "name": "{{counter_name}}" }'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("status is 409", () => pm.response.to.have.status(409));
+      pm.test("says the name is taken", () => pm.expect(pm.response.json().title).to.include("already exists"));
+    language: text/javascript
+order: 4000

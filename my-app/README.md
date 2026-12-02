@@ -22,6 +22,10 @@ Built with Python, Flask and Bootstrap 5 for **CCC181**.
 | `/queue/<ticket_id>` | My ticket: number, status, people ahead, estimated wait (refreshes every 10 seconds) | Students |
 | `/staff` | Staff dashboard: filter by service, call next, mark served or no-show | Staff |
 
+## API
+
+Qonnect also has a JSON API under `/api/v1`. See the [API documentation](docs/api.md) for every endpoint with example requests and responses. The Postman collection [`docs/week6/qonnect.postman_collection.json`](docs/week6/qonnect.postman_collection.json) tests each one.
+
 ## How to run it
 
 You need [Python 3](https://www.python.org/downloads/), Git, and [Docker Desktop](https://www.docker.com/products/docker-desktop/) (it runs the PostgreSQL database). Start Docker Desktop before step 3.

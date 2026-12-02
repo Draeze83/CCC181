@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/tickets/{{called_id}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{ "status": "served" }'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("status is 200", () => pm.response.to.have.status(200));
+      pm.test("ticket is now served", () => {
+        const body = pm.response.json();
+        pm.expect(body.id).to.eql(pm.collectionVariables.get("called_id"));
+        pm.expect(body.status).to.eql("served");
+        pm.expect(body.position).to.eql(null);
+      });
+    language: text/javascript
+order: 1000

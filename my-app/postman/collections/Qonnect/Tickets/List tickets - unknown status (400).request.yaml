@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/tickets?status=lost"
+method: GET
+queryParams:
+  status: lost
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("status is 400", () => pm.response.to.have.status(400));
+      pm.test("names the bad status", () => pm.expect(pm.response.json().title).to.include("lost"));
+    language: text/javascript
+order: 8000

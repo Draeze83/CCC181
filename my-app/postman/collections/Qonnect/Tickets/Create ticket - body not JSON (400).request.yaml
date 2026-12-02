@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/tickets"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: not json
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("status is 400", () => pm.response.to.have.status(400));
+      pm.test("problem body says bad request", () => {
+        const body = pm.response.json();
+        pm.expect(body.status).to.eql(400);
+        pm.expect(body.title).to.be.a("string");
+      });
+    language: text/javascript
+order: 4000
