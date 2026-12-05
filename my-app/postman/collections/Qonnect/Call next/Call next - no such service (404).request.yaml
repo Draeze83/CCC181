@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/services/999999/call-next"
+method: POST
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("status is 404", () => pm.response.to.have.status(404));
+      pm.test("problem body says Not Found", () => {
+        const body = pm.response.json();
+        pm.expect(body.status).to.eql(404);
+        pm.expect(body.title).to.be.a("string");
+      });
+    language: text/javascript
+order: 2000

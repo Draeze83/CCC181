@@ -11,13 +11,27 @@
     <span class="badge text-bg-secondary fs-6">{{ waiting|length }} waiting</span>
   </h1>
 
-  {% if waiting %}
+  {% if waiting and selected %}
     <form method="post" action="{{ url_for('call_next') }}">
-      {% if selected %}<input type="hidden" name="service_id" value="{{ selected }}">{% endif %}
+      <input type="hidden" name="service_id" value="{{ selected }}">
       <button type="submit" class="btn btn-primary btn-lg">
         Call next (#{{ waiting[0].id }})
       </button>
     </form>
+  {% elif waiting %}
+    <div class="d-flex flex-wrap gap-2">
+      {% for s in services %}
+        {% set first = waiting|selectattr("service_id", "equalto", s.id)|first %}
+        {% if first %}
+          <form method="post" action="{{ url_for('call_next') }}">
+            <input type="hidden" name="service_id" value="{{ s.id }}">
+            <button type="submit" class="btn btn-primary">
+              Call next: {{ s.name }} (#{{ first.id }})
+            </button>
+          </form>
+        {% endif %}
+      {% endfor %}
+    </div>
   {% else %}
     <button type="button" class="btn btn-primary btn-lg" disabled>Call next</button>
   {% endif %}
@@ -56,13 +70,16 @@
         {% for t in queue %}
           <tr>
             <th scope="row">#{{ t.id }}</th>
-            <td>{{ t.user.name }}</td>
-            <td>{{ t.service.name }}</td>
+            <td>{{ t.person }}</td>
+            <td>{{ t.service }}</td>
             <td>{{ t.created_at|local }}</td>
             <td>
               <span class="badge status-{{ t.status }}">
                 {{ t.status|capitalize }}
               </span>
+              {% if t.waiting_long %}
+                <span class="badge text-bg-danger">Waiting long</span>
+              {% endif %}
             </td>
             <td>
               <div class="d-flex flex-wrap gap-2">
@@ -84,11 +101,6 @@
                             aria-label="Mark ticket {{ t.id }} as no-show">No-show</button>
                   </form>
                 {% endif %}
-                <form method="post" action="{{ url_for('delete_ticket', ticket_id=t.id) }}"
-                      data-confirm="Delete ticket {{ t.id }}? This cannot be undone.">
-                  <button type="submit" class="btn py-2 btn-outline-secondary"
-                          aria-label="Delete ticket {{ t.id }}">Delete</button>
-                </form>
               </div>
             </td>
           </tr>

@@ -1,0 +1,36 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/tickets"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Ana Santos",
+      "email": "{{email}}",
+      "student_id": "{{student_id}}",
+      "service_id": {{service_id}},
+      "has_documents": true
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      // A fresh student each run, so the collection can run again without a 409.
+      const n = String(Date.now()).slice(-8);
+      pm.collectionVariables.set("student_id", n.slice(0, 4) + "-" + n.slice(4));
+      pm.collectionVariables.set("email", "s" + n + "@g.msuiit.edu.ph");
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("status is 201", () => pm.response.to.have.status(201));
+      pm.test("returns a waiting ticket", () => {
+        const body = pm.response.json();
+        pm.expect(body.status).to.eql("waiting");
+        pm.expect(body.service_id).to.eql(pm.collectionVariables.get("service_id"));
+        pm.expect(body.position).to.be.a("number");
+        pm.collectionVariables.set("ticket_id", body.id);
+      });
+      pm.test("has a Location header", () => pm.response.to.have.header("Location"));
+    language: text/javascript
+order: 1000

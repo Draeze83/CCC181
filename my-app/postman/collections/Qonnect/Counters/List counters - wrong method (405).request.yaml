@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/counters"
+method: DELETE
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("status is 405", () => pm.response.to.have.status(405));
+      pm.test("problem body says Method Not Allowed", () => {
+        const body = pm.response.json();
+        pm.expect(body.status).to.eql(405);
+        pm.expect(body.title).to.be.a("string");
+      });
+    language: text/javascript
+order: 2000

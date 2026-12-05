@@ -1,0 +1,11 @@
+$kind: collection
+description: "Qonnect REST API (/api/v1). Run top to bottom with the Collection Runner: list services, create a ticket, read it, call next, serve it, then the counters. Every endpoint has a success request and at least one failure request. See docs/api.md."
+variables:
+  base_url: http://127.0.0.1:5000
+  service_id: ""
+  ticket_id: ""
+  called_id: ""
+  student_id: ""
+  email: ""
+  counter_name: ""
+  counter_id: ""

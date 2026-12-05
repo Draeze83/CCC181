@@ -29,9 +29,9 @@
 | FR-12 ★ | A student can read the plain-language instructions and required documents, and how many copies of each, for a service before joining its queue. | Must | **Yes** | This week |
 | FR-13 | A staff member can only mark a ticket served or no-show after it has been called. Waiting tickets show no Serve or No-show button. | Should | No | This week |
 | FR-14 | A student can hold only one active ticket per service at a time, checked by student ID. | Should | **Yes** | Later |
-| FR-15 ★ | A staff member can set the counter they are working at (for example "Registrar Window 2"), and a called student's ticket page shows which counter to go to. | Must | **Yes** | Later |
+| FR-15 ★ | A staff member can set the counter they are working at (for example "Registrar Window 2"), and a called student's ticket page shows which counter to go to. | Must | **Yes** | This Week |
 | FR-16 ★ | A staff member can set whether a service allows remote joining or in-person joining only, and the Join form follows that setting. | Should | **Yes** | Later |
-| FR-17 | A staff member can see, for each service and day, how many tickets were served, marked no-show or left before being served. | Should | **Yes** | Later |
+| FR-17 | A staff member can see, for each service and day, how many tickets were served, marked no-show or left before being served. | Should | **Yes** | This Week |
 | FR-18 ★ | Each ticket number starts with a service prefix (for example D-012 for Document Requests) so students and staff can tell which line a ticket belongs to. | Could | **Yes** | Later |
 | FR-19 ★ | A person with a disability or a pregnant student can join a priority lane that is called before the regular line. | Could | **Yes** | Later |
 | FR-20 | A student can switch the page to a larger text size. | Could | No | Later |

@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/counters"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{ "name": "   " }'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("status is 422", () => pm.response.to.have.status(422));
+      pm.test("names the bad field", () => pm.expect(pm.response.json().errors).to.have.property("name"));
+    language: text/javascript
+order: 5000

@@ -72,6 +72,18 @@ if (joinForm) {
   }
 }
 
+// FR-12: show what to bring for the chosen service only
+const serviceSelect = document.getElementById("service_id");
+if (serviceSelect) {
+  const showRequirements = () => {
+    document.querySelectorAll("[data-service-id]").forEach((block) => {
+      block.hidden = block.dataset.serviceId !== serviceSelect.value;
+    });
+  };
+  serviceSelect.addEventListener("change", showRequirements);
+  showRequirements(); // the browser may restore the last choice on Back
+}
+
 const firstInvalid = document.querySelector(".is-invalid");
 if (firstInvalid) firstInvalid.focus();
 

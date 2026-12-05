@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/tickets?status=waiting&service_id={{service_id}}&limit=20&offset=0"
+method: GET
+queryParams:
+  status: waiting
+  service_id: "{{service_id}}"
+  limit: "20"
+  offset: "0"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("status is 200", () => pm.response.to.have.status(200));
+      pm.test("returns a page that includes the new ticket", () => {
+        const body = pm.response.json();
+        pm.expect(body).to.have.all.keys("items", "total", "limit", "offset");
+        pm.expect(body.limit).to.eql(20);
+        const ids = body.items.map(t => t.id);
+        pm.expect(ids).to.include(pm.collectionVariables.get("ticket_id"));
+        body.items.forEach(t => pm.expect(t.status).to.eql("waiting"));
+      });
+    language: text/javascript
+order: 7000

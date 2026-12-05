@@ -1,0 +1,29 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/tickets"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Ana Santos",
+      "email": "{{email}}",
+      "student_id": "{{student_id}}",
+      "service_id": {{service_id}},
+      "has_documents": true
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("status is 409", () => pm.response.to.have.status(409));
+      pm.test("problem body says conflict", () => {
+        const body = pm.response.json();
+        pm.expect(body.status).to.eql(409);
+        pm.expect(body.title).to.be.a("string");
+      });
+      pm.test("names the existing ticket", () => {
+        pm.expect(pm.response.json().title).to.include("#" + pm.collectionVariables.get("ticket_id"));
+      });
+    language: text/javascript
+order: 3000

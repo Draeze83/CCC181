@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/services/{{service_id}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("status is 200", () => pm.response.to.have.status(200));
+      pm.test("returns the service with its instructions and required documents", () => {
+        const body = pm.response.json();
+        pm.expect(body).to.have.all.keys("id", "name", "avg_minutes", "instructions", "documents");
+        pm.expect(body.id).to.eql(pm.collectionVariables.get("service_id"));
+        pm.expect(body.instructions).to.be.a("string");
+        pm.expect(body.documents).to.be.an("array").that.is.not.empty;
+        pm.expect(body.documents[0]).to.have.all.keys("name", "copies");
+        pm.expect(body.documents[0].copies).to.be.above(0);
+      });
+    language: text/javascript
+order: 3000

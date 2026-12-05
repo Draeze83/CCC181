@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/tickets/{{ticket_id}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: '{ "status": "served" }'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("status is 409", () => pm.response.to.have.status(409));
+      pm.test("explains the invalid change", () => {
+        pm.expect(pm.response.json().title).to.eql("Cannot go from waiting to served.");
+      });
+    language: text/javascript
+order: 9000

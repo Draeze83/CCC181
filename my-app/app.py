@@ -9,6 +9,9 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from models import Counter, Document, Service, ServiceDocument, Ticket, User, db
+from queries import call_next as call_next_ticket
+from queries import (daily_summary, queue_position, required_documents, service_outcomes,
+                     services_today, waiting_list)
 
 load_dotenv()
 
@@ -19,6 +22,10 @@ app.config["SQLALCHEMY_ECHO"] = os.environ.get("SQLALCHEMY_ECHO") == "1"
 
 db.init_app(app)
 migrate = Migrate(app, db)
+
+from api import api
+
+app.register_blueprint(api)
 
 PH_TIME = timezone(timedelta(hours=8))  # Philippine time has no daylight saving
 
@@ -33,15 +40,6 @@ def wait_estimate(ahead, avg_minutes):
         return f"under {avg_minutes} minutes"
     return f"about {ahead * avg_minutes} minutes"
 
-def people_ahead(t):
-    """Count tickets still waiting for the same service that joined before t."""
-    stmt = (db.select(func.count())
-            .select_from(Ticket)
-            .where(Ticket.service_id == t.service_id,
-                   Ticket.status == "waiting",
-                   Ticket.created_at < t.created_at))
-    return db.session.scalar(stmt)
-
 @app.route("/")
 def index():
     # render_template looks inside the templates/ folder and passes
@@ -51,9 +49,10 @@ def index():
 @app.get("/queue/<int:ticket_id>")
 def ticket(ticket_id):
     t = db.get_or_404(Ticket, ticket_id)
-    ahead = people_ahead(t)
-    return render_template("ticket.html", ticket=t, service=t.service, ahead=ahead,
-                           wait_text=wait_estimate(ahead, t.service.avg_minutes))
+    position, in_line = queue_position(t.id)
+    wait_text = wait_estimate(position - 1, t.service.avg_minutes) if position else None
+    return render_template("ticket.html", ticket=t, service=t.service,
+                           position=position, in_line=in_line, wait_text=wait_text)
 
 @app.post("/queue/<int:ticket_id>/leave")
 def leave(ticket_id):
@@ -75,9 +74,17 @@ def active_services():
     stmt = db.select(Service).filter_by(is_active=True).order_by(Service.name)
     return db.session.scalars(stmt).all()
 
+def documents_by_service():
+    # FR-12: what to bring, grouped so the Join page can show the chosen service's list
+    grouped = {}
+    for row in required_documents():
+        grouped.setdefault(row.service_id, []).append(row)
+    return grouped
+
 @app.get("/join")
 def join_form():
-    return render_template("join.html", services=active_services(), form={})
+    return render_template("join.html", services=active_services(),
+                           documents=documents_by_service(), form={})
 
 @app.post("/join")
 def join():
@@ -130,7 +137,7 @@ def join():
     if errors:
         flash("Please fix the highlighted fields.", "danger")
         return render_template("join.html", services=active_services(),
-                               form=form, errors=errors), 400
+                               documents=documents_by_service(), form=form, errors=errors), 400
 
     if user is None:
         user = User(name=name, email=email, student_id=student_id)
@@ -153,7 +160,7 @@ def join():
         db.session.rollback()
         flash("Something went wrong saving your ticket. Please try again.", "danger")
         return render_template("join.html", services=active_services(),
-                               form=form, errors={}), 409
+                               documents=documents_by_service(), form=form, errors={}), 409
 
     flash(f"You joined the queue. Your ticket is #{ticket.id}.", "success")
     return redirect(url_for("ticket", ticket_id=ticket.id))
@@ -161,14 +168,14 @@ def join():
 @app.get("/staff")
 def staff_dashboard():
     service_id = request.args.get("service_id", type=int)
-    stmt = (db.select(Ticket)
-            .where(Ticket.status.in_(["waiting", "called"]))
-            .order_by(Ticket.created_at))
-    if service_id:
-        stmt = stmt.where(Ticket.service_id == service_id)
-    queue = db.session.scalars(stmt).all()
+    queue = waiting_list(service_id)
     return render_template("staff.html", queue=queue, services=all_services(),
                            selected=service_id)
+
+@app.get("/staff/reports")
+def staff_reports():
+    return render_template("reports.html", days=daily_summary(), services=services_today(),
+                           outcomes=service_outcomes())
 
 STAFF_ACTIONS = {"call": "called", "serve": "served", "no-show": "no-show"}
 # FR-13: the status a ticket must have before each change
@@ -195,26 +202,12 @@ def staff_action(ticket_id, action):
 @app.post("/staff/call-next")
 def call_next():
     service_id = request.form.get("service_id", type=int)
-    stmt = db.select(Ticket).filter_by(status="waiting")
-    if service_id:
-        stmt = stmt.filter_by(service_id=service_id)
-    t = db.session.scalar(stmt.order_by(Ticket.created_at).limit(1))
+    t = call_next_ticket(service_id) if service_id else None
     if t is None:
-        flash("No one is waiting right now.", "info")
+        flash("No one is waiting for that service.", "info")
     else:
-        t.status = "called"
-        t.called_at = func.now()
-        db.session.commit()
         flash(f"Ticket #{t.id} called.", "info")
     return redirect(url_for("staff_dashboard", service_id=service_id))
-
-@app.post("/staff/tickets/<int:ticket_id>/delete")
-def delete_ticket(ticket_id):
-    t = db.get_or_404(Ticket, ticket_id)
-    db.session.delete(t)  # hard delete: the row is gone for good
-    db.session.commit()
-    flash(f"Ticket #{ticket_id} was deleted.", "warning")
-    return redirect(url_for("staff_dashboard"))
 
 @app.get("/staff/services")
 def services_list():
@@ -323,9 +316,10 @@ def counter_delete(counter_id):
 @app.get("/queue/<int:ticket_id>/status.json")
 def ticket_status(ticket_id):
     t = db.get_or_404(Ticket, ticket_id)
-    ahead = people_ahead(t)
-    return {"status": t.status, "ahead": ahead,
-            "wait_text": wait_estimate(ahead, t.service.avg_minutes)}
+    position, in_line = queue_position(t.id)
+    wait_text = wait_estimate(position - 1, t.service.avg_minutes) if position else None
+    return {"status": t.status, "position": position, "in_line": in_line,
+            "wait_text": wait_text}
 
 @app.route("/hello")
 def hello():
@@ -348,7 +342,53 @@ def seed():
         if exists is None:
             db.session.add(Service(name=name, prefix=prefix, avg_minutes=minutes))
     db.session.commit()
+    seed_requirements()
     print("Services are ready.")
+
+# FR-12: sample instructions and documents. Check them against the offices' own lists.
+REQUIREMENTS = {
+    "Enrollment": (
+        "Bring your pre-enlistment form signed by your adviser. "
+        "Settle any unpaid balance at the Cashier first.",
+        [("Student ID", 1), ("Pre-enlistment form signed by adviser", 1)]),
+    "Document Requests": (
+        "Fill in the request form and pay the fee at the Cashier before you queue. "
+        "Bring the official receipt.",
+        [("Student ID", 1), ("Document request form", 1), ("Official receipt", 1)]),
+    "Payments and Fees": (
+        "Bring your statement of account. Pay the exact amount if you can.",
+        [("Student ID", 1), ("Statement of account", 1)]),
+    "Student Records": (
+        "Say which record you need to see or correct. For a name correction, "
+        "bring your PSA birth certificate and a photocopy.",
+        [("Student ID", 1), ("PSA birth certificate (original and photocopy)", 2)]),
+    "Registration": (
+        "Bring your assessment form from enrollment.",
+        [("Student ID", 1), ("Assessment form", 1)]),
+    "Clearance Verification": (
+        "Get every signature on your clearance form before you queue.",
+        [("Student ID", 1), ("Clearance form with all signatures", 1)]),
+}
+
+def seed_requirements():
+    """Fill in empty instructions and add missing document links. Safe to run again."""
+    for service_name, (instructions, documents) in REQUIREMENTS.items():
+        service = db.session.scalar(db.select(Service).filter_by(name=service_name))
+        if service is None:
+            continue
+        if not service.instructions:
+            service.instructions = instructions
+        for doc_name, copies in documents:
+            doc = db.session.scalar(db.select(Document).filter_by(name=doc_name))
+            if doc is None:
+                doc = Document(name=doc_name)
+                db.session.add(doc)
+                db.session.flush()
+            link = db.session.get(ServiceDocument, (service.id, doc.id))
+            if link is None:
+                db.session.add(ServiceDocument(service_id=service.id, document_id=doc.id,
+                                               copies=copies))
+    db.session.commit()
 
 if __name__ == "__main__":
     # Lets you also start the app with: python app.py

@@ -23,12 +23,10 @@
 
           <p id="status-message" class="lead mb-0">
             {% if ticket.status == "waiting" %}
-              {% if ahead == 0 %}
+              {% if position == 1 %}
                 You're next!
-              {% elif ahead == 1 %}
-                1 person ahead of you
               {% else %}
-                {{ ahead }} people ahead of you
+                You are number {{ position }} of {{ in_line }} in line
               {% endif %}
             {% elif ticket.status == "called" %}
               You've been called. Please go to the counter.
@@ -72,13 +70,12 @@
 {% block scripts %}
 <script>
   const statusUrl = "{{ url_for('ticket_status', ticket_id=ticket.id) }}";
-    let last = { status: "{{ ticket.status }}", ahead: Number("{{ ahead }}") };
+    let last = { status: "{{ ticket.status }}", position: {{ position|tojson }}, in_line: {{ in_line|tojson }} };
 
   function statusMessage(data) {
     if (data.status === "waiting") {
-      if (data.ahead === 0) return "You're next!";
-      if (data.ahead === 1) return "1 person ahead of you";
-      return data.ahead + " people ahead of you";
+      if (data.position === 1) return "You're next!";
+      return "You are number " + data.position + " of " + data.in_line + " in line";
     }
     if (data.status === "called") return "You've been called. Please go to the counter.";
     if (data.status === "served") return "Your transaction is complete.";
@@ -98,7 +95,7 @@
 
       // Only update the live region when something changed, so screen
       // readers don't re-announce the same status every 10 seconds.
-      if (data.status !== last.status || data.ahead !== last.ahead) {
+      if (data.status !== last.status || data.position !== last.position || data.in_line !== last.in_line) {
         const badge = document.getElementById("status-badge");
         badge.textContent = data.status.charAt(0).toUpperCase() + data.status.slice(1);
         badge.className = "badge fs-6 status-" + data.status;
