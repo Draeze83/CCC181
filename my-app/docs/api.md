@@ -18,7 +18,7 @@ The examples on this page are real responses copied from a Postman run.
 | [`GET /api/v1/tickets`](#get-apiv1tickets) | List tickets, filtered by status and service, and paged | 200 | 400 | FR-07 |
 | [`POST /api/v1/tickets`](#post-apiv1tickets) | Join the queue | 201 | 400, 409, 422 | FR-01, FR-02, FR-14 |
 | [`GET /api/v1/tickets/{id}`](#get-apiv1ticketsid) | One ticket with its status and place in line | 200 | 404 | FR-03, FR-05 |
-| [`PATCH /api/v1/tickets/{id}`](#patch-apiv1ticketsid) | Change a ticket's status (call, serve, no-show, leave) | 200 | 400, 404, 409, 422 | FR-06, FR-09, FR-13 |
+| [`PATCH /api/v1/tickets/{id}`](#patch-apiv1ticketsid) | Change a ticket's status (call, serve, no-show, leave) | 200 | 400, 403, 404, 409, 422 | FR-06, FR-09, FR-13 |
 | [`POST /api/v1/services/{id}/call-next`](#post-apiv1servicesidcall-next) | Call the oldest waiting ticket for a service | 200 | 404, 409 | FR-08 |
 | [`GET /api/v1/counters`](#get-apiv1counters) | List counters | 200 | 405 | FR-15 |
 | [`POST /api/v1/counters`](#post-apiv1counters) | Add a counter | 201 | 400, 409, 422 | FR-15 |
@@ -37,7 +37,8 @@ Every error has the same shape. `errors` appears only when specific fields are w
 
 | Status | Meaning |
 | --- | --- |
-| **400 Bad Request** | The body is not a JSON object, or a query parameter has a value the API does not know. |
+| **400 Bad Request** | The body is not a JSON object, a query parameter has a value the API does not know, or a value the database cannot hold (an `id` larger than 2,147,483,647, or a NUL character in text). |
+| **403 Forbidden** | Leaving a ticket that this client did not create (see `PATCH /api/v1/tickets/{id}`). |
 | **404 Not Found** | No ticket or service with that `id`, or no such URL under `/api/v1`. |
 | **405 Method Not Allowed** | The URL exists but not with that method, for example `DELETE /api/v1/services`. |
 | **409 Conflict** | The request clashes with the current state: a second active ticket in the same queue, a status change the queue does not allow, calling next when no one is waiting, or a duplicate counter name. |
@@ -160,7 +161,7 @@ Join the queue. The rules are the same as the Join form.
 | Field | Type | Rule |
 | --- | --- | --- |
 | `name` | string | Required, up to 100 characters |
-| `email` | string | A valid email address, up to 120 characters |
+| `email` | string | A school email ending in `@g.msuiit.edu.ph`, up to 120 characters (any capitals are stored in lowercase) |
 | `student_id` | string | 8 digits, with or without the dash: `2024-0013` or `20240013` |
 | `service_id` | integer | An active service |
 | `has_documents` | boolean | Must be `true`: the student confirms they have the required documents (FR-02) |
@@ -193,7 +194,7 @@ Join the queue. The rules are the same as the Join form.
 ```json
 {
   "errors": {
-    "email": "Enter a valid email address, up to 120 characters.",
+    "email": "Use your school email ending in @g.msuiit.edu.ph, up to 120 characters.",
     "has_documents": "Confirm you have the required documents.",
     "service_id": "No such service.",
     "student_id": "Enter an 8-digit student ID, for example 2024-0013."
@@ -251,6 +252,8 @@ Change a ticket's status. Only these changes are allowed (FR-13):
 | `called` | `served` or `no-show` |
 
 `served`, `no-show` and `left` are final.
+
+Only the client that created the ticket can change it to `left`. `POST /api/v1/tickets` remembers the ticket in the session cookie (Postman keeps it automatically), and a 409 "Already in this queue" gives the ticket back to that client too. Anyone else gets **403 Forbidden** `{ "status": 403, "title": "Only the student who created this ticket can leave the queue." }`. Staff changes (`called`, `served`, `no-show`) are open until staff sign-in (FR-10) is built.
 
 **Path parameters:** `id`, the ticket number.
 

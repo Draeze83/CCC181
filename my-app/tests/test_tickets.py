@@ -1,0 +1,157 @@
+import threading
+
+from sqlalchemy import func
+
+from app import app
+from models import Ticket, db
+
+def join(client, service_id, student_id="2024-0013", email="ana@g.msuiit.edu.ph"):
+    return client.post("/join", data={
+        "name": "Ana",
+        "email": email,
+        "student_id": student_id,
+        "service_id": service_id,
+        "has_documents": "on",
+    })
+
+def ticket_status(ticket_id):
+    with app.app_context():
+        return db.session.get(Ticket, ticket_id).status
+
+def only_ticket_id():
+    with app.app_context():
+        return db.session.scalar(db.select(Ticket.id))
+
+def test_leave_other_students_ticket_forbidden(client, other_client, service_id):
+    # Ticket ids are sequential, so only the browser that joined may cancel the ticket
+    join(client, service_id)
+    ticket_id = only_ticket_id()
+    response = other_client.post(f"/queue/{ticket_id}/leave")
+    assert response.status_code == 403
+    assert ticket_status(ticket_id) == "waiting"
+
+def test_owner_can_leave(client, service_id):
+    join(client, service_id)
+    ticket_id = only_ticket_id()
+    response = client.post(f"/queue/{ticket_id}/leave")
+    assert response.status_code == 302
+    assert ticket_status(ticket_id) == "left"
+
+def test_rejoin_redirect_grants_ownership(client, make_ticket):
+    # A student who joined on another device gets their existing ticket back (FR-14)
+    ticket_id = make_ticket(student_id="2024-0013", email="ana@g.msuiit.edu.ph")
+    with app.app_context():
+        service_id = db.session.get(Ticket, ticket_id).service_id
+    response = join(client, service_id)
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith(f"/queue/{ticket_id}")
+    assert client.post(f"/queue/{ticket_id}/leave").status_code == 302
+    assert ticket_status(ticket_id) == "left"
+
+def test_call_next_skips_locked_ticket(client, make_ticket, service_id):
+    # Two staff clicking Call next at once must not both get the same ticket (FR-08)
+    first = make_ticket()
+    second = make_ticket()
+    with app.app_context():
+        other_staff = db.engine.connect()
+    try:
+        tx = other_staff.begin()
+        other_staff.execute(db.select(Ticket).filter_by(id=first).with_for_update())
+        response = client.post("/staff/call-next", data={"service_id": service_id})
+        assert response.status_code == 302
+    finally:
+        tx.rollback()
+        other_staff.close()
+    assert ticket_status(second) == "called"
+    assert ticket_status(first) == "waiting"
+
+def change_status_after_delay(ticket_id, values):
+    """Another request updates the ticket now but commits only 0.5 s later."""
+    with app.app_context():
+        other = db.engine.connect()
+    tx = other.begin()
+    other.execute(db.update(Ticket).where(Ticket.id == ticket_id).values(**values))
+
+    def commit():
+        tx.commit()
+        other.close()
+
+    timer = threading.Timer(0.5, commit)
+    timer.start()
+    return timer
+
+def test_call_after_student_left_is_rejected(client, make_ticket):
+    # FR-13: a student leaving while staff click Call must not crash the dashboard
+    ticket_id = make_ticket()
+    timer = change_status_after_delay(ticket_id, {"status": "left", "finished_at": func.now()})
+    try:
+        response = client.post(f"/staff/tickets/{ticket_id}/call")
+    finally:
+        timer.join()
+    assert response.status_code == 302
+    assert ticket_status(ticket_id) == "left"
+
+def test_leave_after_staff_called_is_rejected(client, service_id):
+    # A ticket that staff just called must not be silently marked left
+    join(client, service_id)
+    ticket_id = only_ticket_id()
+    timer = change_status_after_delay(ticket_id, {"status": "called", "called_at": func.now()})
+    try:
+        response = client.post(f"/queue/{ticket_id}/leave")
+    finally:
+        timer.join()
+    assert response.status_code == 302
+    assert ticket_status(ticket_id) == "called"
+
+def test_ticket_delete_route_gone(client, make_ticket):
+    # Tickets are never really deleted: the row keeps FR-17 history
+    ticket_id = make_ticket()
+    response = client.post(f"/staff/tickets/{ticket_id}/delete")
+    assert response.status_code == 404
+    assert ticket_status(ticket_id) == "waiting"
+    assert "/delete" not in client.get("/staff").get_data(as_text=True)
+
+def test_staff_action_keeps_filter(client, make_ticket, service_id):
+    # Call/Serve/No-show must return staff to the service they filtered by
+    ticket_id = make_ticket()
+    response = client.post(f"/staff/tickets/{ticket_id}/call", data={"service_id": service_id})
+    assert response.status_code == 302
+    assert f"service_id={service_id}" in response.headers["Location"]
+    # The warning path (ticket already called) keeps the filter too
+    response = client.post(f"/staff/tickets/{ticket_id}/call", data={"service_id": service_id})
+    assert f"service_id={service_id}" in response.headers["Location"]
+    response = client.post(f"/staff/tickets/{ticket_id}/serve")
+    assert response.status_code == 302
+    assert "service_id" not in response.headers["Location"]
+
+def test_join_requires_school_email(client, service_id):
+    # Only school accounts may join; a lookalike domain must not slip through
+    message = "Use your school email ending in @g.msuiit.edu.ph, for example ana@g.msuiit.edu.ph."
+    for email in ("ana@gmail.com", "ana@g.msuiit.edu.ph.evil.com"):
+        response = join(client, service_id, email=email)
+        assert response.status_code == 400
+        assert message in response.get_data(as_text=True)
+    response = join(client, service_id, email="Ana@G.MSUIIT.edu.ph")
+    assert response.status_code == 302
+    with app.app_context():
+        assert db.session.get(Ticket, only_ticket_id()).user.email == "ana@g.msuiit.edu.ph"
+
+def test_staff_page_forms_carry_filter(client, make_ticket, service_id):
+    # The template half of the filter fix: each ticket form posts the filter back
+    make_ticket()
+    html = client.get(f"/staff?service_id={service_id}").get_data(as_text=True)
+    # Call next + the ticket's Call form
+    assert html.count(f'name="service_id" value="{service_id}"') == 2
+
+def test_rejoin_does_not_grow_session(client, service_id):
+    # Re-submitting Join must not add the same ticket id again (cookie size is capped)
+    join(client, service_id)
+    join(client, service_id)
+    with client.session_transaction() as session:
+        assert session["tickets"] == [only_ticket_id()]
+
+def test_leave_button_only_for_owner(client, other_client, service_id):
+    join(client, service_id)
+    ticket_id = only_ticket_id()
+    assert "Leave the queue" in client.get(f"/queue/{ticket_id}").get_data(as_text=True)
+    assert "Leave the queue" not in other_client.get(f"/queue/{ticket_id}").get_data(as_text=True)

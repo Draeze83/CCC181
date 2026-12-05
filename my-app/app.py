@@ -6,9 +6,11 @@ from dotenv import load_dotenv
 from flask import Flask, abort, flash, redirect, render_template, request, url_for
 from flask_migrate import Migrate
 from sqlalchemy import func
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError
+from werkzeug.exceptions import BadRequest
 
-from models import Counter, Document, Service, ServiceDocument, Ticket, User, db
+from models import Counter, Document, Service, ServiceDocument, Ticket, User, db, is_school_email
+from ownership import owns_ticket, remember_ticket
 from queries import call_next as call_next_ticket
 from queries import (daily_summary, queue_position, required_documents, service_outcomes,
                      services_today, waiting_list)
@@ -16,9 +18,10 @@ from queries import (daily_summary, queue_position, required_documents, service_
 load_dotenv()
 
 app = Flask(__name__)
-app.secret_key = "dev-only-change-me"  # Week 11 moves this into an environment variable
+app.secret_key = os.environ["SECRET_KEY"]
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ["DATABASE_URL"]
 app.config["SQLALCHEMY_ECHO"] = os.environ.get("SQLALCHEMY_ECHO") == "1"
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"  # blocks cross-site POSTs carrying the student's session
 
 db.init_app(app)
 migrate = Migrate(app, db)
@@ -26,6 +29,13 @@ migrate = Migrate(app, db)
 from api import api
 
 app.register_blueprint(api)
+
+@app.errorhandler(DataError)
+def value_out_of_range(e):
+    # Input Postgres cannot store or compare, such as an id too big for integer
+    # or a NUL byte in text: the request is bad (400), the app is not broken (500)
+    db.session.rollback()
+    return BadRequest()
 
 PH_TIME = timezone(timedelta(hours=8))  # Philippine time has no daylight saving
 
@@ -56,7 +66,10 @@ def ticket(ticket_id):
 
 @app.post("/queue/<int:ticket_id>/leave")
 def leave(ticket_id):
-    t = db.get_or_404(Ticket, ticket_id)
+    if not owns_ticket(ticket_id):
+        abort(403)
+    # Lock the row so a staff Call in progress finishes before we check the status
+    t = db.get_or_404(Ticket, ticket_id, with_for_update=True)
     if t.status != "waiting":
         flash("You can only leave the queue while you are still waiting.", "warning")
         return redirect(url_for("ticket", ticket_id=t.id))
@@ -101,11 +114,11 @@ def join():
         errors["name"] = "Enter your name."
     elif len(name) > 100:
         errors["name"] = f"Your name must be 100 characters or fewer (you entered {len(name)})."
-    # Same pattern as ck_users_email_format, so the database never rejects it
+    # Stricter than ck_users_email_format, so the database never rejects it
     if not email:
         errors["email"] = "Enter your school email."
-    elif not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-        errors["email"] = "Enter a valid email address, for example ana@school.edu."
+    elif not is_school_email(email):
+        errors["email"] = "Use your school email ending in @g.msuiit.edu.ph, for example ana@g.msuiit.edu.ph."
     elif len(email) > 120:
         errors["email"] = "Your email must be 120 characters or fewer."
     if service is None or not service.is_active:
@@ -149,6 +162,7 @@ def join():
                                      Ticket.status.in_(("waiting", "called")))
         )
         if active is not None:
+            remember_ticket(active.id)
             flash(f"You are already in this queue. Your ticket is #{active.id}.", "info")
             return redirect(url_for("ticket", ticket_id=active.id))
 
@@ -162,6 +176,7 @@ def join():
         return render_template("join.html", services=active_services(),
                                documents=documents_by_service(), form=form, errors={}), 409
 
+    remember_ticket(ticket.id)
     flash(f"You joined the queue. Your ticket is #{ticket.id}.", "success")
     return redirect(url_for("ticket", ticket_id=ticket.id))
 
@@ -186,10 +201,13 @@ def staff_action(ticket_id, action):
     new_status = STAFF_ACTIONS.get(action)
     if new_status is None:
         abort(404)
-    t = db.get_or_404(Ticket, ticket_id)
+    # Return staff to the service they filtered by
+    back = url_for("staff_dashboard", service_id=request.form.get("service_id", type=int))
+    # Lock the row so a student leaving at the same moment finishes before we check the status
+    t = db.get_or_404(Ticket, ticket_id, with_for_update=True)
     if t.status != STATUS_BEFORE[new_status]:
         flash(f"Ticket #{ticket_id} is {t.status}, so it cannot be marked {new_status}.", "warning")
-        return redirect(url_for("staff_dashboard"))
+        return redirect(back)
     t.status = new_status
     if new_status == "called":
         t.called_at = func.now()  # the database fills in the time
@@ -197,7 +215,7 @@ def staff_action(ticket_id, action):
         t.finished_at = func.now()
     db.session.commit()
     flash(f"Ticket #{ticket_id} marked {new_status}.", "info")
-    return redirect(url_for("staff_dashboard"))
+    return redirect(back)
 
 @app.post("/staff/call-next")
 def call_next():
@@ -218,8 +236,9 @@ def service_create():
     name = request.form.get("name", "").strip()
     prefix = request.form.get("prefix", "").strip().upper()
     minutes = request.form.get("avg_minutes", type=int)
-    if not name or len(name) > 80 or not minutes or minutes <= 0:
-        flash("Enter a name (up to 80 characters) and minutes greater than 0.", "danger")
+    # Upper bound keeps the value inside the integer column (4 hours per transaction)
+    if not name or len(name) > 80 or not minutes or not 1 <= minutes <= 240:
+        flash("Enter a name (up to 80 characters) and minutes between 1 and 240.", "danger")
         return redirect(url_for("services_list"))
     # Same pattern as ck_services_prefix
     if not re.fullmatch(r"[A-Z]{1,3}", prefix):
@@ -239,8 +258,9 @@ def service_edit(service_id):
     s = db.get_or_404(Service, service_id)
     name = request.form.get("name", "").strip()
     minutes = request.form.get("avg_minutes", type=int)
-    if not name or len(name) > 80 or not minutes or minutes <= 0:
-        flash("Enter a name (up to 80 characters) and minutes greater than 0.", "danger")
+    # Upper bound keeps the value inside the integer column (4 hours per transaction)
+    if not name or len(name) > 80 or not minutes or not 1 <= minutes <= 240:
+        flash("Enter a name (up to 80 characters) and minutes between 1 and 240.", "danger")
         return redirect(url_for("services_list"))
     s.name = name
     s.avg_minutes = minutes

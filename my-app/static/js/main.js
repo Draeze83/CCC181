@@ -23,7 +23,9 @@ const JOIN_RULES = {
   email(field) {
     const email = field.value.trim();
     if (!email) return "Enter your school email.";
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return "Enter a valid email address, for example ana@school.edu.";
+    if (!/^[^@\s]+@g\.msuiit\.edu\.ph$/i.test(email)) {
+      return "Use your school email ending in @g.msuiit.edu.ph, for example ana@g.msuiit.edu.ph.";
+    }
     if ([...email].length > 120) return "Your email must be 120 characters or fewer.";
     return "";
   },
