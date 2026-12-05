@@ -20,7 +20,7 @@
       </div>
       <div class="col-6 col-md-3">
         <label for="new-minutes" class="form-label">Average minutes</label>
-        <input id="new-minutes" name="avg_minutes" type="number" min="1" value="5" required
+        <input id="new-minutes" name="avg_minutes" type="number" min="1" max="240" value="5" required
                class="form-control">
       </div>
       <div class="col-12 col-md-2">
@@ -55,7 +55,7 @@
           <td>
             <label for="minutes-{{ s.id }}" class="visually-hidden">Average minutes for {{ s.name }}</label>
             <input id="minutes-{{ s.id }}" name="avg_minutes" form="edit-{{ s.id }}" type="number"
-                   min="1" required value="{{ s.avg_minutes }}" class="form-control">
+                   min="1" max="240" required value="{{ s.avg_minutes }}" class="form-control">
           </td>
           <td>
             <div class="form-check">

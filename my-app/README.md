@@ -48,6 +48,12 @@ copy .env.example .env          # Windows Command Prompt
 
 `.env` holds the database password and connection URL. It is ignored by Git, so it never gets committed. You can keep `change-me` for local work; if you change it, change it in both lines.
 
+It also holds `SECRET_KEY`, which signs the session cookie. Set it to a random value of your own (joining the queue fails with an error until it is set):
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
 **3. Start the database**
 
 ```bash
@@ -99,11 +105,26 @@ flask --app app run --debug
 
 Next time, you only need to start Docker Desktop, then run `docker compose up -d`, activate the virtual environment, and `flask --app app run --debug`. To stop the database, run `docker compose down` (your data is kept in the `pgdata` volume).
 
+## Running tests
+
+The tests use a separate database, `qonnect_test`, so they never touch your real data. Create it once (the database container must be running):
+
+```bash
+docker exec qonnect-db createdb -U qonnect qonnect_test
+```
+
+Then, with the virtual environment active, run from `my-app`:
+
+```bash
+python -m pytest -q
+```
+
 ## Things to know
 
 - **Run it from `my-app`.** If you see `Error: Could not import 'app'`, you are in the wrong folder. `cd my-app` and try again.
 - **The database must be running.** If the app fails with `connection refused` or `could not connect to server`, Docker Desktop is closed or the container is stopped. Start Docker Desktop and run `docker compose up -d`.
 - **`KeyError: 'DATABASE_URL'` means `.env` is missing.** Copy `.env.example` to `.env` (step 2).
+- **Made your `.env` before December 2026?** Add a `SECRET_KEY` line (step 2; `KeyError: 'SECRET_KEY'` means it is missing), change `localhost` to `127.0.0.1` in `DATABASE_URL`, and run `docker compose up -d` again. The database now listens only on `127.0.0.1`, and on Windows `localhost` can hang for a long time first trying IPv6.
 - **Debug mode is for development only.** Do not use `--debug` on a public server.
 
 ## Project structure

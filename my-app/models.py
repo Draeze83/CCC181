@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from typing import Optional
 
@@ -6,6 +7,11 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Tex
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 db = SQLAlchemy()
+
+def is_school_email(email):
+    """Only school accounts may use Qonnect. The Join form, the API and the
+    future staff login all check this; it is stricter than ck_users_email_format."""
+    return re.fullmatch(r"[^@\s]+@g\.msuiit\.edu\.ph", email) is not None
 
 class Counter(db.Model):
     __tablename__ = "counters"

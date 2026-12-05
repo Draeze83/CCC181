@@ -2,10 +2,11 @@ import re
 
 from flask import Blueprint, current_app, request, url_for
 from sqlalchemy import func
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError
 from werkzeug.exceptions import HTTPException
 
-from models import Counter, Service, Ticket, User, db
+from models import Counter, Service, Ticket, User, db, is_school_email
+from ownership import owns_ticket, remember_ticket
 from queries import call_next, queue_position, required_documents
 
 api = Blueprint("api", __name__, url_prefix="/api/v1")
@@ -37,6 +38,8 @@ def routing_error(e):
 @api.errorhandler(Exception)
 def server_error(e):
     db.session.rollback()
+    if isinstance(e, DataError):  # see value_out_of_range() in app.py
+        return problem(400, "Bad Request")
     current_app.logger.exception(e)
     return problem(500, "Something went wrong.")
 
@@ -102,7 +105,6 @@ def get_ticket(ticket_id):
     return ticket_json(db.get_or_404(Ticket, ticket_id))
 
 
-EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")  # same pattern as ck_users_email_format
 STUDENT_ID = re.compile(r"([0-9]{4})-?([0-9]{4})")  # [0-9], not \d, to match the CHECK
 
 
@@ -113,9 +115,9 @@ def validate_ticket(data):
     if not isinstance(name, str) or not name.strip() or len(name.strip()) > 100:
         errors["name"] = "Required, up to 100 characters."
     email = data.get("email")
-    if (not isinstance(email, str) or not EMAIL.fullmatch(email.strip())
+    if (not isinstance(email, str) or not is_school_email(email.strip().lower())
             or len(email.strip()) > 120):
-        errors["email"] = "Enter a valid email address, up to 120 characters."
+        errors["email"] = "Use your school email ending in @g.msuiit.edu.ph, up to 120 characters."
     student_id = data.get("student_id")
     match = STUDENT_ID.fullmatch(student_id.strip()) if isinstance(student_id, str) else None
     if match is None:
@@ -159,6 +161,7 @@ def create_ticket():
                                      Ticket.service_id == clean["service_id"],
                                      Ticket.status.in_(("waiting", "called"))))
         if active is not None:
+            remember_ticket(active.id)  # same as the Join form: rejoining regains the ticket
             return problem(409, f"Already in this queue as ticket #{active.id}.")
     t = Ticket(user=user, service_id=clean["service_id"])
     db.session.add(t)
@@ -167,6 +170,7 @@ def create_ticket():
     except IntegrityError:  # two requests raced past the check above
         db.session.rollback()
         return problem(409, "Already in this queue.")
+    remember_ticket(t.id)
     return ticket_json(t), 201, {"Location": url_for("api.get_ticket", ticket_id=t.id)}
 
 
@@ -178,7 +182,9 @@ NEXT = {"waiting": {"called", "left"},
 
 @api.patch("/tickets/<int:ticket_id>")
 def update_ticket(ticket_id):
-    t = db.get_or_404(Ticket, ticket_id)
+    # Lock the row so a change in progress (a student leaving, a staff call)
+    # finishes before we check the status
+    t = db.get_or_404(Ticket, ticket_id, with_for_update=True)
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return problem(400, "Body must be a JSON object.")
@@ -187,6 +193,8 @@ def update_ticket(ticket_id):
     new = data["status"]
     if new not in STATUSES:
         return problem(422, "Invalid change.", {"status": f"Must be one of {sorted(STATUSES)}."})
+    if new == "left" and not owns_ticket(ticket_id):
+        return problem(403, "Only the student who created this ticket can leave the queue.")
     if new not in NEXT.get(t.status, set()):
         return problem(409, f"Cannot go from {t.status} to {new}.")
     t.status = new

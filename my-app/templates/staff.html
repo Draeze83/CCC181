@@ -86,17 +86,20 @@
                 {% if t.status == "waiting" %}
                   <form method="post"
                         action="{{ url_for('staff_action', ticket_id=t.id, action='call') }}">
+                    {% if selected %}<input type="hidden" name="service_id" value="{{ selected }}">{% endif %}
                     <button type="submit" class="btn py-2 btn-primary"
                             aria-label="Call ticket {{ t.id }}">Call</button>
                   </form>
                 {% else %}
                   <form method="post"
                         action="{{ url_for('staff_action', ticket_id=t.id, action='serve') }}">
+                    {% if selected %}<input type="hidden" name="service_id" value="{{ selected }}">{% endif %}
                     <button type="submit" class="btn py-2 btn-success"
                             aria-label="Mark ticket {{ t.id }} as served">Serve</button>
                   </form>
                   <form method="post"
                         action="{{ url_for('staff_action', ticket_id=t.id, action='no-show') }}">
+                    {% if selected %}<input type="hidden" name="service_id" value="{{ selected }}">{% endif %}
                     <button type="submit" class="btn py-2 btn-outline-danger"
                             aria-label="Mark ticket {{ t.id }} as no-show">No-show</button>
                   </form>

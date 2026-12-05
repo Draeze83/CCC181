@@ -56,7 +56,7 @@
 
       <div class="info-panel-footer d-flex justify-content-between align-items-center">
         <a href="{{ url_for('index') }}">&larr; Home</a>
-                {% if ticket.status == "waiting" %}
+                {% if ticket.status == "waiting" and ticket.id in session.get("tickets", []) %}
           <form method="post" action="{{ url_for('leave', ticket_id=ticket.id) }}">
             <button type="submit" class="btn btn-outline-danger py-2">Leave the queue</button>
           </form>

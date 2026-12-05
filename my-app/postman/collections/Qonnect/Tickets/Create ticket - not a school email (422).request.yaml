@@ -1,0 +1,26 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/tickets"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Ana Santos",
+      "email": "ana@gmail.com",
+      "student_id": "{{student_id}}",
+      "service_id": {{service_id}},
+      "has_documents": true
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("status is 422", () => pm.response.to.have.status(422));
+      pm.test("only the email is wrong", () => {
+        const errors = pm.response.json().errors;
+        pm.expect(Object.keys(errors)).to.eql(["email"]);
+        pm.expect(errors.email).to.include("@g.msuiit.edu.ph");
+      });
+    language: text/javascript
+order: 2500
