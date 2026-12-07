@@ -12,8 +12,8 @@ from werkzeug.exceptions import BadRequest
 from models import Counter, Document, Service, ServiceDocument, Ticket, User, db, is_school_email
 from ownership import owns_ticket, remember_ticket
 from queries import call_next as call_next_ticket
-from queries import (daily_summary, queue_position, required_documents, service_outcomes,
-                     services_today, waiting_list)
+from queries import (daily_summary, join_conflict, queue_position, required_documents,
+                     service_outcomes, services_today, waiting_list)
 
 load_dotenv()
 
@@ -73,8 +73,7 @@ def leave(ticket_id):
     if t.status != "waiting":
         flash("You can only leave the queue while you are still waiting.", "warning")
         return redirect(url_for("ticket", ticket_id=t.id))
-    t.status = "left"  # soft delete: the row stays for reports
-    t.finished_at = func.now()  # ck_tickets_finished_matches_status needs this
+    t.finish("left")  # soft delete: the row stays for reports
     db.session.commit()
     flash(f"You left the queue. Ticket #{t.id} has been cancelled.", "info")
     return redirect(url_for("index"))
@@ -132,40 +131,28 @@ def join():
                                 f"including the dash (you entered {len(student_id)}).")
     elif match is None:
         errors["student_id"] = "Enter your 8-digit student ID, for example 2024-0013."
+    elif not student_id.startswith("2"):
+        errors["student_id"] = "Your student ID must start with 2, for example 2024-0013."
     else:
         # Store as 2024-0013 to match ck_users_student_id_format
         student_id = f"{match[1]}-{match[2]}"
     if not has_documents:
         errors["has_documents"] = "Confirm you have the required documents before joining."
 
-    user = None
     if not errors:
-        user = db.session.scalar(db.select(User).filter_by(student_id=student_id))
-        if user is None:
-            if db.session.scalar(db.select(User).filter_by(email=email)) is not None:
-                errors["email"] = "This email is already used with a different student ID."
-        elif user.email != email:
-            errors["student_id"] = "This student ID is registered with a different email."
+        # FR-14: one active queue per student ID and email
+        active, errors = join_conflict(student_id, email, service.id)
+        if active is not None:
+            remember_ticket(active.id)
+            flash(f"You are already in this queue. Your ticket is #{active.id}.", "info")
+            return redirect(url_for("ticket", ticket_id=active.id))
 
     if errors:
         flash("Please fix the highlighted fields.", "danger")
         return render_template("join.html", services=active_services(),
                                documents=documents_by_service(), form=form, errors=errors), 400
 
-    if user is None:
-        user = User(name=name, email=email, student_id=student_id)
-    else:
-        # FR-14: one active ticket per student per service
-        active = db.session.scalar(
-            db.select(Ticket).filter(Ticket.user_id == user.id,
-                                     Ticket.service_id == service.id,
-                                     Ticket.status.in_(("waiting", "called")))
-        )
-        if active is not None:
-            remember_ticket(active.id)
-            flash(f"You are already in this queue. Your ticket is #{active.id}.", "info")
-            return redirect(url_for("ticket", ticket_id=active.id))
-
+    user = User(name=name, email=email, student_id=student_id)
     ticket = Ticket(user=user, service=service)
     db.session.add(ticket)
     try:
@@ -208,11 +195,11 @@ def staff_action(ticket_id, action):
     if t.status != STATUS_BEFORE[new_status]:
         flash(f"Ticket #{ticket_id} is {t.status}, so it cannot be marked {new_status}.", "warning")
         return redirect(back)
-    t.status = new_status
     if new_status == "called":
+        t.status = new_status
         t.called_at = func.now()  # the database fills in the time
     else:
-        t.finished_at = func.now()
+        t.finish(new_status)
     db.session.commit()
     flash(f"Ticket #{ticket_id} marked {new_status}.", "info")
     return redirect(back)

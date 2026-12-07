@@ -27,7 +27,8 @@ class User(db.Model):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100))
-    email: Mapped[str] = mapped_column(String(120), unique=True)
+    # NULL once the student's ticket ends, so the email and student ID can be reused
+    email: Mapped[str | None] = mapped_column(String(120), unique=True)
     student_id: Mapped[str | None] = mapped_column(String(9), unique=True)
     role: Mapped[str] = mapped_column(String(10), default="student", server_default="student")
     password_hash: Mapped[str | None] = mapped_column(String(255))
@@ -44,7 +45,9 @@ class User(db.Model):
         ),
         CheckConstraint("student_id ~ '^[0-9]{4}-[0-9]{4}$'", name="ck_users_student_id_format"),
         CheckConstraint("role IN ('student', 'staff')", name="ck_users_role"),
-        CheckConstraint("role = 'staff' OR student_id IS NOT NULL", name="ck_users_student_has_id"),
+        CheckConstraint("role = 'staff' OR (student_id IS NULL) = (email IS NULL)",
+                        name="ck_users_student_identity"),
+        CheckConstraint("role = 'student' OR email IS NOT NULL", name="ck_users_staff_has_email"),
         CheckConstraint("role = 'student' OR password_hash IS NOT NULL", name="ck_users_staff_has_password"),
     )
 
@@ -108,6 +111,14 @@ class Ticket(db.Model):
     user: Mapped["User"] = relationship(back_populates="tickets")
     service: Mapped["Service"] = relationship(back_populates="tickets")
     counter: Mapped[Optional["Counter"]] = relationship(back_populates="tickets")
+
+    def finish(self, status):
+        """End the ticket (served, no-show or left) and free the student's ID and
+        email, so they can join a queue again. The name stays for reports."""
+        self.status = status
+        self.finished_at = func.now()  # ck_tickets_finished_matches_status needs this
+        self.user.student_id = None
+        self.user.email = None
 
     __table_args__ = (
         CheckConstraint(

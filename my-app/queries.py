@@ -1,7 +1,7 @@
 """SQL queries for the queue, written with text() and named parameters."""
 from sqlalchemy import text
 
-from models import Ticket, db
+from models import Ticket, User, db
 
 WAITING_LIST = text("""
     SELECT t.id,
@@ -22,6 +22,29 @@ WAITING_LIST = text("""
       AND (CAST(:service_id AS integer) IS NULL OR t.service_id = :service_id)
     ORDER BY t.created_at, t.id
 """)
+
+
+def join_conflict(student_id, email, service_id):
+    """One active queue per student ID and email. A ticket ending frees both
+    (Ticket.finish), so a user still holding either one has an active ticket.
+    Returns (their ticket in this same queue, errors keyed by field name)."""
+    by_id = db.session.scalar(db.select(User).filter_by(student_id=student_id))
+    by_email = db.session.scalar(db.select(User).filter_by(email=email))
+    if by_id is not None and by_id is by_email:
+        active = db.session.scalar(
+            db.select(Ticket).filter(Ticket.user_id == by_id.id,
+                                     Ticket.status.in_(("waiting", "called"))))
+        if active.service_id == service_id:
+            return active, {}
+        return None, {"service_id": f"You already have ticket #{active.id} in the "
+                                    f"{active.service.name} queue. You can join another "
+                                    f"queue once it ends."}
+    errors = {}
+    if by_id is not None:
+        errors["student_id"] = "This student ID is already in a queue with a different email."
+    if by_email is not None:
+        errors["email"] = "This email is already in a queue with a different student ID."
+    return None, errors
 
 
 def waiting_list(service_id=None):

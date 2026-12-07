@@ -59,11 +59,11 @@ a:hover { opacity: 0.9; }
 }
 .brand-name:hover { color: #fff; }
 
-/* Centre the name over the first menu column so it lines up with "Join the queue". */
+/* Centre the name over the first of the five menu columns so it lines up with "Join the queue". */
 @media (min-width: 768px) {
   .brand-name {
     display: inline-block;
-    width: 25%;
+    width: 20%;
     text-align: center;
   }
 }
@@ -190,7 +190,7 @@ a:hover { opacity: 0.9; }
 
 /* Ticket number styled like the site's event date block */
 .ticket-block {
-  max-width: 16rem;
+  max-width: 20rem;
   margin: 0 auto 1rem;
 }
 .ticket-block-service {
@@ -207,7 +207,7 @@ a:hover { opacity: 0.9; }
   border: 1px solid var(--qn-rule);
   border-top: 0;
   color: var(--qn-ink);
-  font-size: 4rem;
+  font-size: 6rem;
   font-weight: 600;
   line-height: 1.1;
 }

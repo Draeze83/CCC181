@@ -38,13 +38,11 @@
           </p>
 
           <p id="wait-estimate" class="mt-2 mb-0" {% if ticket.status != "waiting" %}hidden{% endif %}>
-            Estimated wait: <strong id="wait-text">{{ wait_text }}</strong><br>
-            <span class="small text-body-secondary">This is only an estimate and may change.</span>
+            Estimated wait: <strong id="wait-text">{{ wait_text }}</strong>
           </p>
         </div>
 
         <p class="text-body-secondary small mt-3 mb-2">
-          Updates automatically every 10 seconds.<br>
           Last updated: <span id="last-updated">when this page loaded</span>
         </p>
 

@@ -3,7 +3,7 @@ import threading
 from sqlalchemy import func
 
 from app import app
-from models import Ticket, db
+from models import Service, Ticket, db
 
 def join(client, service_id, student_id="2024-0013", email="ana@g.msuiit.edu.ph"):
     return client.post("/join", data={
@@ -155,3 +155,60 @@ def test_leave_button_only_for_owner(client, other_client, service_id):
     ticket_id = only_ticket_id()
     assert "Leave the queue" in client.get(f"/queue/{ticket_id}").get_data(as_text=True)
     assert "Leave the queue" not in other_client.get(f"/queue/{ticket_id}").get_data(as_text=True)
+
+def add_service(name="Payments and Fees", prefix="P"):
+    with app.app_context():
+        service = Service(name=name, prefix=prefix, avg_minutes=5)
+        db.session.add(service)
+        db.session.commit()
+        return service.id
+
+def ticket_user(ticket_id):
+    with app.app_context():
+        user = db.session.get(Ticket, ticket_id).user
+        return user.student_id, user.email
+
+def test_join_student_id_must_start_with_2(client, service_id):
+    response = join(client, service_id, student_id="1024-0013")
+    assert response.status_code == 400
+    assert "must start with 2" in response.get_data(as_text=True)
+
+def test_cannot_join_second_service_while_active(client, service_id):
+    other_service = add_service()
+    join(client, service_id)
+    ticket_id = only_ticket_id()
+    response = join(client, other_service)
+    assert response.status_code == 400
+    assert f"You already have ticket #{ticket_id} in the Enrollment queue" in response.get_data(as_text=True)
+    # Joining the same queue again still returns the existing ticket
+    response = join(client, service_id)
+    assert response.headers["Location"].endswith(f"/queue/{ticket_id}")
+
+def test_active_id_and_email_cannot_be_paired_differently(client, service_id):
+    join(client, service_id)
+    response = join(client, service_id, email="ben@g.msuiit.edu.ph")
+    assert response.status_code == 400
+    assert "This student ID is already in a queue with a different email." in response.get_data(as_text=True)
+    response = join(client, service_id, student_id="2024-9999")
+    assert response.status_code == 400
+    assert "This email is already in a queue with a different student ID." in response.get_data(as_text=True)
+
+def test_leaving_frees_student_id_and_email(client, service_id):
+    join(client, service_id)
+    ticket_id = only_ticket_id()
+    client.post(f"/queue/{ticket_id}/leave")
+    assert ticket_user(ticket_id) == (None, None)
+    assert join(client, service_id, email="ben@g.msuiit.edu.ph").status_code == 302
+    assert join(client, add_service(), student_id="2024-9999").status_code == 302
+
+def test_served_and_no_show_free_student_id_and_email(client, make_ticket):
+    other_service = add_service()
+    for action in ("serve", "no-show"):
+        ticket_id = make_ticket(student_id="2024-0013", email="ana@g.msuiit.edu.ph")
+        client.post(f"/staff/tickets/{ticket_id}/call")
+        assert join(client, other_service).status_code == 400
+        client.post(f"/staff/tickets/{ticket_id}/{action}")
+        assert ticket_user(ticket_id) == (None, None)
+        response = join(client, other_service)
+        assert response.status_code == 302
+        client.post(response.headers["Location"] + "/leave")

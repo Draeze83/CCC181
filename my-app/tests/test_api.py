@@ -1,5 +1,5 @@
 from models import db
-from test_tickets import change_status_after_delay, ticket_status
+from test_tickets import add_service, change_status_after_delay, ticket_status
 
 def new_ticket(client, service_id, email="ana@g.msuiit.edu.ph", name="Ana Santos"):
     return client.post("/api/v1/tickets", json={
@@ -61,3 +61,20 @@ def test_out_of_range_ids_are_bad_requests(client, service_id):
     assert response.get_json()["status"] == 400
     # The session still works after the failed statement
     assert client.get("/staff").status_code == 200
+
+def test_api_student_id_must_start_with_2(client, service_id):
+    response = client.post("/api/v1/tickets", json={
+        "name": "Ana", "email": "ana@g.msuiit.edu.ph", "student_id": "1024-0013",
+        "service_id": service_id, "has_documents": True})
+    assert response.status_code == 422
+    assert "student_id" in response.get_json()["errors"]
+
+def test_api_one_active_queue_and_leave_frees_identity(client, service_id):
+    other_service = add_service()
+    ticket_id = new_ticket(client, service_id).get_json()["id"]
+    response = new_ticket(client, other_service)
+    assert response.status_code == 422
+    assert "service_id" in response.get_json()["errors"]
+    assert new_ticket(client, service_id).status_code == 409
+    client.patch(f"/api/v1/tickets/{ticket_id}", json={"status": "left"})
+    assert new_ticket(client, other_service, email="ben@g.msuiit.edu.ph").status_code == 201

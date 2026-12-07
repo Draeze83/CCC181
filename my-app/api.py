@@ -7,7 +7,7 @@ from werkzeug.exceptions import HTTPException
 
 from models import Counter, Service, Ticket, User, db, is_school_email
 from ownership import owns_ticket, remember_ticket
-from queries import call_next, queue_position, required_documents
+from queries import call_next, join_conflict, queue_position, required_documents
 
 api = Blueprint("api", __name__, url_prefix="/api/v1")
 
@@ -105,7 +105,7 @@ def get_ticket(ticket_id):
     return ticket_json(db.get_or_404(Ticket, ticket_id))
 
 
-STUDENT_ID = re.compile(r"([0-9]{4})-?([0-9]{4})")  # [0-9], not \d, to match the CHECK
+STUDENT_ID = re.compile(r"(2[0-9]{3})-?([0-9]{4})")  # [0-9], not \d, to match the CHECK
 
 
 def validate_ticket(data):
@@ -121,7 +121,7 @@ def validate_ticket(data):
     student_id = data.get("student_id")
     match = STUDENT_ID.fullmatch(student_id.strip()) if isinstance(student_id, str) else None
     if match is None:
-        errors["student_id"] = "Enter an 8-digit student ID, for example 2024-0013."
+        errors["student_id"] = "Enter an 8-digit student ID starting with 2, for example 2024-0013."
     sid = data.get("service_id")
     if not isinstance(sid, int) or isinstance(sid, bool):
         errors["service_id"] = "Required integer."
@@ -145,24 +145,14 @@ def create_ticket():
     clean, errors = validate_ticket(data)
     if errors:
         return problem(422, "Invalid ticket.", errors)
-    user = db.session.scalar(db.select(User).filter_by(student_id=clean["student_id"]))
-    if user is None:
-        if db.session.scalar(db.select(User).filter_by(email=clean["email"])) is not None:
-            return problem(422, "Invalid ticket.",
-                           {"email": "This email is already used with a different student ID."})
-        user = User(name=clean["name"], email=clean["email"], student_id=clean["student_id"])
-    elif user.email != clean["email"]:
-        return problem(422, "Invalid ticket.",
-                       {"student_id": "This student ID is registered with a different email."})
-    else:
-        # FR-14: one active ticket per student per service
-        active = db.session.scalar(
-            db.select(Ticket).filter(Ticket.user_id == user.id,
-                                     Ticket.service_id == clean["service_id"],
-                                     Ticket.status.in_(("waiting", "called"))))
-        if active is not None:
-            remember_ticket(active.id)  # same as the Join form: rejoining regains the ticket
-            return problem(409, f"Already in this queue as ticket #{active.id}.")
+    # FR-14: one active queue per student ID and email
+    active, errors = join_conflict(clean["student_id"], clean["email"], clean["service_id"])
+    if active is not None:
+        remember_ticket(active.id)  # same as the Join form: rejoining regains the ticket
+        return problem(409, f"Already in this queue as ticket #{active.id}.")
+    if errors:
+        return problem(422, "Invalid ticket.", errors)
+    user = User(name=clean["name"], email=clean["email"], student_id=clean["student_id"])
     t = Ticket(user=user, service_id=clean["service_id"])
     db.session.add(t)
     try:
@@ -197,11 +187,11 @@ def update_ticket(ticket_id):
         return problem(403, "Only the student who created this ticket can leave the queue.")
     if new not in NEXT.get(t.status, set()):
         return problem(409, f"Cannot go from {t.status} to {new}.")
-    t.status = new
     if new == "called":
+        t.status = new
         t.called_at = func.now()
     else:
-        t.finished_at = func.now()  # ck_tickets_finished_matches_status needs this
+        t.finish(new)
     db.session.commit()
     return ticket_json(t)
 
