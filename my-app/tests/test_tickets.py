@@ -1,13 +1,15 @@
 import threading
 
+import pytest
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 
 from app import app
 from models import Service, Ticket, db
 
-def join(client, service_id, student_id="2024-0013", email="ana@g.msuiit.edu.ph"):
+def join(client, service_id, student_id="2024-0013", email="ana@g.msuiit.edu.ph", name="Ana"):
     return client.post("/join", data={
-        "name": "Ana",
+        "name": name,
         "email": email,
         "student_id": student_id,
         "service_id": service_id,
@@ -103,13 +105,22 @@ def test_leave_after_staff_called_is_rejected(client, service_id):
     assert response.status_code == 302
     assert ticket_status(ticket_id) == "called"
 
-def test_ticket_delete_route_gone(client, make_ticket):
-    # Tickets are never really deleted: the row keeps FR-17 history
+def test_staff_can_delete_ticket(client, make_ticket):
     ticket_id = make_ticket()
+    assert f"/staff/tickets/{ticket_id}/delete" in client.get("/staff").get_data(as_text=True)
     response = client.post(f"/staff/tickets/{ticket_id}/delete")
-    assert response.status_code == 404
-    assert ticket_status(ticket_id) == "waiting"
-    assert "/delete" not in client.get("/staff").get_data(as_text=True)
+    assert response.status_code == 302
+    with app.app_context():
+        assert db.session.get(Ticket, ticket_id) is None
+    assert client.post(f"/staff/tickets/{ticket_id}/delete").status_code == 404
+
+def test_student_can_rejoin_after_staff_deletes_ticket(client, service_id):
+    # A hard delete must free the student ID and email, like finish() does
+    join(client, service_id)
+    client.post(f"/staff/tickets/{only_ticket_id()}/delete")
+    join(client, service_id)
+    with app.app_context():
+        assert db.session.scalar(db.select(func.count(Ticket.id))) == 1
 
 def test_staff_action_keeps_filter(client, make_ticket, service_id):
     # Call/Serve/No-show must return staff to the service they filtered by
@@ -173,6 +184,18 @@ def test_join_student_id_must_start_with_2(client, service_id):
     assert response.status_code == 400
     assert "must start with 2" in response.get_data(as_text=True)
 
+def test_join_name_cannot_contain_numbers(client, service_id):
+    for name in ("Ana 2", "R2D2", "Ana ٣"):  # ٣ is an Arabic-Indic digit
+        response = join(client, service_id, name=name)
+        assert response.status_code == 400
+        assert "Your name cannot contain numbers." in response.get_data(as_text=True)
+    assert join(client, service_id, name="Juan dela Cruz-Ñiño Jr.").status_code == 302
+
+def test_database_rejects_name_with_numbers(make_ticket):
+    # ck_users_name_no_digits backs up the Join form and API checks
+    with pytest.raises(IntegrityError, match="ck_users_name_no_digits"):
+        make_ticket(name="Ana 2")
+
 def test_cannot_join_second_service_while_active(client, service_id):
     other_service = add_service()
     join(client, service_id)
@@ -212,3 +235,15 @@ def test_served_and_no_show_free_student_id_and_email(client, make_ticket):
         response = join(client, other_service)
         assert response.status_code == 302
         client.post(response.headers["Location"] + "/leave")
+
+def test_staff_flags_ticket_waiting_longer_than_service_estimate(client, make_ticket, service_id):
+    ticket_id = make_ticket()
+    with app.app_context():
+        ticket = db.session.get(Ticket, ticket_id)
+        ticket.created_at = func.now() - func.make_interval(0, 0, 0, 0, 0, 6)
+        db.session.commit()
+    assert "Waiting more than 5 minutes" in client.get("/staff").get_data(as_text=True)
+    with app.app_context():
+        db.session.get(Service, service_id).avg_minutes = 10
+        db.session.commit()
+    assert "Waiting more than" not in client.get("/staff").get_data(as_text=True)

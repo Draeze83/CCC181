@@ -9,6 +9,8 @@ const JOIN_RULES = {
     if (!name) return "Enter your name.";
     const length = [...name].length;
     if (length > 100) return `Your name must be 100 characters or fewer (you entered ${length}).`;
+    // \p{Nd} matches any decimal digit, like Python's \d
+    if (/\p{Nd}/u.test(name)) return "Your name cannot contain numbers.";
     return "";
   },
   student_id(field) {
@@ -17,8 +19,9 @@ const JOIN_RULES = {
     if (studentId.length > 9) {
       return `Your student ID must be 9 characters or fewer, including the dash (you entered ${studentId.length}).`;
     }
-    if (/^[0-9]{4}-?[0-9]{4}$/.test(studentId)) return "";
-    return "Enter your 8-digit student ID, for example 2024-0013.";
+    if (!/^[0-9]{4}-[0-9]{4}$/.test(studentId)) return "Enter your 8-digit student ID, for example 2024-0013.";
+    if (!studentId.startsWith("20")) return "Your student ID must start with 20, for example 2024-0013.";
+    return "";
   },
   email(field) {
     const email = field.value.trim();

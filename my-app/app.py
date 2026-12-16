@@ -98,6 +98,7 @@ def join_form():
     return render_template("join.html", services=active_services(),
                            documents=documents_by_service(), form={})
 
+
 @app.post("/join")
 def join():
     form = request.form
@@ -113,6 +114,8 @@ def join():
         errors["name"] = "Enter your name."
     elif len(name) > 100:
         errors["name"] = f"Your name must be 100 characters or fewer (you entered {len(name)})."
+    elif re.search(r"\d", name):
+        errors["name"] = "Your name cannot contain numbers."
     # Stricter than ck_users_email_format, so the database never rejects it
     if not email:
         errors["email"] = "Enter your school email."
@@ -123,7 +126,7 @@ def join():
     if service is None or not service.is_active:
         errors["service_id"] = "Choose a service."
     # [0-9], not \d: Python's \d also matches non-ASCII digits that the database CHECK rejects
-    match = re.fullmatch(r"([0-9]{4})-?([0-9]{4})", student_id)
+    match = re.fullmatch(r"([0-9]{4})-([0-9]{4})", student_id)
     if not student_id:
         errors["student_id"] = "Enter your student ID, for example 2024-0013."
     elif len(student_id) > 9:
@@ -131,8 +134,8 @@ def join():
                                 f"including the dash (you entered {len(student_id)}).")
     elif match is None:
         errors["student_id"] = "Enter your 8-digit student ID, for example 2024-0013."
-    elif not student_id.startswith("2"):
-        errors["student_id"] = "Your student ID must start with 2, for example 2024-0013."
+    elif not student_id.startswith("20"):
+        errors["student_id"] = "Your student ID must start with 20, for example 2024-0013."
     else:
         # Store as 2024-0013 to match ck_users_student_id_format
         student_id = f"{match[1]}-{match[2]}"
@@ -141,7 +144,7 @@ def join():
 
     if not errors:
         # FR-14: one active queue per student ID and email
-        active, errors = join_conflict(student_id, email, service.id)
+        active, errors = join_conflict(student_id, email, service_id)
         if active is not None:
             remember_ticket(active.id)
             flash(f"You are already in this queue. Your ticket is #{active.id}.", "info")
@@ -214,6 +217,16 @@ def call_next():
         flash(f"Ticket #{t.id} called.", "info")
     return redirect(url_for("staff_dashboard", service_id=service_id))
 
+@app.post("/staff/tickets/<int:ticket_id>/delete")
+def delete_ticket(ticket_id):
+    t = db.get_or_404(Ticket, ticket_id)
+    t.user.student_id = None
+    t.user.email = None
+    db.session.delete(t)  # hard delete: the row is gone for good
+    db.session.commit()
+    flash(f"Ticket #{ticket_id} was deleted.", "warning")
+    return redirect(url_for("staff_dashboard"))
+
 @app.get("/staff/services")
 def services_list():
     return render_template("services.html", services=all_services())
@@ -274,7 +287,12 @@ def service_delete(service_id):
 
 @app.get("/staff/counters")
 def counters_list():
-    counters = db.session.scalars(db.select(Counter).order_by(Counter.name)).all()
+    counters = db.session.execute(
+        db.select(Counter, func.count(Ticket.id))
+        .outerjoin(Ticket, Ticket.counter_id == Counter.id)
+        .group_by(Counter.id)
+        .order_by(Counter.name)
+    ).all()
     return render_template("counters.html", counters=counters)
 
 @app.post("/staff/counters")

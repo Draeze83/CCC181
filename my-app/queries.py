@@ -10,11 +10,8 @@ WAITING_LIST = text("""
            s.name  AS service,
            t.status,
            t.created_at,
-           t.created_at < now() - (
-               SELECT AVG(called_at - created_at)
-               FROM tickets
-               WHERE called_at IS NOT NULL
-           ) AS waiting_long
+           s.avg_minutes,
+           t.created_at < now() - make_interval(mins => s.avg_minutes) AS waiting_long
     FROM tickets t
     JOIN users u    ON u.id = t.user_id
     JOIN services s ON s.id = t.service_id
@@ -77,11 +74,26 @@ POSITION = text("""
     SELECT position, in_line FROM line WHERE id = :ticket_id
 """)
 
+POSITIONS = text("""
+    WITH line AS (
+        SELECT id,
+               ROW_NUMBER() OVER (PARTITION BY service_id ORDER BY created_at, id) AS position,
+               COUNT(*)     OVER (PARTITION BY service_id)                         AS in_line
+        FROM tickets
+        WHERE status = 'waiting'
+    )
+    SELECT id, position, in_line FROM line WHERE id = ANY(:ids)
+""")
 
 def queue_position(ticket_id):
     """Return (position, in_line) for a waiting ticket, or (None, None) if it is not waiting."""
     row = db.session.execute(POSITION, {"ticket_id": ticket_id}).first()
     return (row.position, row.in_line) if row else (None, None)
+
+def queue_positions(ticket_ids):
+    """Return {ticket_id: (position, in_line)} for the waiting tickets among ticket_ids."""
+    rows = db.session.execute(POSITIONS, {"ids": list(ticket_ids)})
+    return {r.id: (r.position, r.in_line) for r in rows}
 
 DAILY_SUMMARY = text("""
     WITH daily AS (

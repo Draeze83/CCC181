@@ -1,6 +1,6 @@
 import re
 from datetime import datetime
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, false, func, text, true
@@ -8,12 +8,18 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 db = SQLAlchemy()
 
+if TYPE_CHECKING:
+    # Pylance can't see db.Model's keyword constructor; DeclarativeBase declares __init__(**kw)
+    from sqlalchemy.orm import DeclarativeBase as Model
+else:
+    Model = db.Model
+
 def is_school_email(email):
     """Only school accounts may use Qonnect. The Join form, the API and the
     future staff login all check this; it is stricter than ck_users_email_format."""
     return re.fullmatch(r"[^@\s]+@g\.msuiit\.edu\.ph", email) is not None
 
-class Counter(db.Model):
+class Counter(Model):
     __tablename__ = "counters"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -22,7 +28,7 @@ class Counter(db.Model):
     staff: Mapped[list["User"]] = relationship(back_populates="counter")
     tickets: Mapped[list["Ticket"]] = relationship(back_populates="counter")
 
-class User(db.Model):
+class User(Model):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -38,6 +44,8 @@ class User(db.Model):
     tickets: Mapped[list["Ticket"]] = relationship(back_populates="user")
 
     __table_args__ = (
+        # ASCII only: the app's \d check also rejects other digits, so this never fires first
+        CheckConstraint("name !~ '[0-9]'", name="ck_users_name_no_digits"),
         CheckConstraint("email = lower(email)", name="ck_users_email_lowercase"),
         CheckConstraint(
             r"email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'",
@@ -51,7 +59,7 @@ class User(db.Model):
         CheckConstraint("role = 'student' OR password_hash IS NOT NULL", name="ck_users_staff_has_password"),
     )
 
-class Service(db.Model):
+class Service(Model):
     __tablename__ = "services"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -73,7 +81,7 @@ class Service(db.Model):
         CheckConstraint("avg_minutes > 0", name="ck_services_avg_minutes"),
     )
 
-class Document(db.Model):
+class Document(Model):
     __tablename__ = "documents"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -81,7 +89,7 @@ class Document(db.Model):
 
     services: Mapped[list["ServiceDocument"]] = relationship(back_populates="document")
 
-class ServiceDocument(db.Model):
+class ServiceDocument(Model):
     __tablename__ = "service_documents"
 
     service_id: Mapped[int] = mapped_column(ForeignKey("services.id", ondelete="CASCADE"), primary_key=True)
@@ -95,7 +103,7 @@ class ServiceDocument(db.Model):
         CheckConstraint("copies > 0", name="ck_service_documents_copies"),
     )
 
-class Ticket(db.Model):
+class Ticket(Model):
     __tablename__ = "tickets"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -117,8 +125,8 @@ class Ticket(db.Model):
         email, so they can join a queue again. The name stays for reports."""
         self.status = status
         self.finished_at = func.now()  # ck_tickets_finished_matches_status needs this
-        self.user.student_id = None
-        self.user.email = None
+        self.user.student_id = None 
+        self.user.email = None 
 
     __table_args__ = (
         CheckConstraint(

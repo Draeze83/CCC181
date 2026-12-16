@@ -12,7 +12,7 @@
       <div class="col-12 col-md-8">
         <label for="new-counter" class="form-label">Name</label>
         <input id="new-counter" name="name" type="text" maxlength="60" required
-               placeholder="Registrar Window 2" class="form-control">
+               placeholder="Registrar Window 1" class="form-control">
       </div>
       <div class="col-12 col-md-4">
         <button type="submit" class="btn btn-primary w-100">Add counter</button>
@@ -27,24 +27,24 @@
     <thead>
       <tr>
         <th scope="col">Name</th>
-        <th scope="col">Tickets</th>
+        <th scope="col" class="text-center">Tickets</th>
         <th scope="col">Actions</th>
       </tr>
     </thead>
     <tbody>
-      {% for c in counters %}
+      {% for c, ticket_count in counters %}
         <tr>
           <td>
             <label for="counter-{{ c.id }}" class="visually-hidden">Name of {{ c.name }}</label>
             <input id="counter-{{ c.id }}" name="name" form="edit-counter-{{ c.id }}" type="text"
                    maxlength="60" required value="{{ c.name }}" class="form-control">
           </td>
-          <td>{{ c.tickets|length }}</td>
+          <td class="text-center">{{ ticket_count }}</td>
           <td>
             <div class="d-flex gap-2">
               <form id="edit-counter-{{ c.id }}" method="post"
                     action="{{ url_for('counter_edit', counter_id=c.id) }}">
-                <button type="submit" class="btn py-2 btn-outline-primary"
+                <button type="submit" class="btn py-2 btn-success"
                         aria-label="Save {{ c.name }}">Save</button>
               </form>
               <form method="post" action="{{ url_for('counter_delete', counter_id=c.id) }}"

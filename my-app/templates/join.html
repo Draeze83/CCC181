@@ -10,6 +10,7 @@
       <div class="mb-3">
         <label for="name" class="form-label">Your name</label>
         <input id="name" name="name" type="text" autocomplete="name" required
+               placeholder="e.g., Kurt dela Cruz"
                class="form-control {% if errors.name %}is-invalid{% endif %}"
                value="{{ form.get('name', '') }}"
                aria-describedby="name-error">
@@ -29,6 +30,7 @@
       <div class="mb-3">
         <label for="email" class="form-label">School email</label>
         <input id="email" name="email" type="email" autocomplete="email" required
+               placeholder="firstName.lastName@g.msuiit.edu.ph"
                class="form-control {% if errors.email %}is-invalid{% endif %}"
                value="{{ form.get('email', '') }}"
                aria-describedby="email-error">

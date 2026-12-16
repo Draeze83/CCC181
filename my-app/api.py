@@ -7,9 +7,10 @@ from werkzeug.exceptions import HTTPException
 
 from models import Counter, Service, Ticket, User, db, is_school_email
 from ownership import owns_ticket, remember_ticket
-from queries import call_next, join_conflict, queue_position, required_documents
+from queries import call_next, join_conflict, queue_position, queue_positions, required_documents
 
-api = Blueprint("api", __name__, url_prefix="/api/v1")
+API_PREFIX = "/api/v1"
+api = Blueprint("api", __name__, url_prefix=API_PREFIX)
 
 
 def problem(status, title, errors=None):
@@ -30,7 +31,7 @@ def http_error(e):
 def routing_error(e):
     # A wrong URL or method never reaches the blueprint, so catch it app-wide
     # and answer in JSON only for API paths. Other pages keep Flask's HTML page.
-    if request.path.startswith(api.url_prefix):
+    if request.path.startswith(API_PREFIX):
         return problem(e.code, e.name)
     return e
 
@@ -48,8 +49,8 @@ def service_json(s):
     return {"id": s.id, "name": s.name, "avg_minutes": s.avg_minutes}
 
 
-def ticket_json(t):
-    position, in_line = queue_position(t.id)
+def ticket_json(t, line=None):
+    position, in_line = line if line is not None else queue_position(t.id)
     return {
         "id": t.id,
         "status": t.status,
@@ -96,7 +97,8 @@ def list_tickets():
     total = db.session.scalar(db.select(func.count()).select_from(base.subquery()))
     items = db.session.scalars(
         base.order_by(Ticket.created_at, Ticket.id).limit(limit).offset(offset)).all()
-    return {"items": [ticket_json(t) for t in items],
+    lines = queue_positions(t.id for t in items)
+    return {"items": [ticket_json(t, lines.get(t.id, (None, None))) for t in items],
             "total": total, "limit": limit, "offset": offset}
 
 
@@ -105,7 +107,7 @@ def get_ticket(ticket_id):
     return ticket_json(db.get_or_404(Ticket, ticket_id))
 
 
-STUDENT_ID = re.compile(r"(2[0-9]{3})-?([0-9]{4})")  # [0-9], not \d, to match the CHECK
+STUDENT_ID = re.compile(r"(20[0-9]{2})-([0-9]{4})")  # [0-9], not \d, to match the CHECK
 
 
 def validate_ticket(data):
@@ -114,6 +116,8 @@ def validate_ticket(data):
     name = data.get("name")
     if not isinstance(name, str) or not name.strip() or len(name.strip()) > 100:
         errors["name"] = "Required, up to 100 characters."
+    elif re.search(r"\d", name):
+        errors["name"] = "Your name cannot contain numbers."
     email = data.get("email")
     if (not isinstance(email, str) or not is_school_email(email.strip().lower())
             or len(email.strip()) > 120):
@@ -121,7 +125,7 @@ def validate_ticket(data):
     student_id = data.get("student_id")
     match = STUDENT_ID.fullmatch(student_id.strip()) if isinstance(student_id, str) else None
     if match is None:
-        errors["student_id"] = "Enter an 8-digit student ID starting with 2, for example 2024-0013."
+        errors["student_id"] = "Enter an 8-digit student ID starting with 20, for example 2024-0013."
     sid = data.get("service_id")
     if not isinstance(sid, int) or isinstance(sid, bool):
         errors["service_id"] = "Required integer."
@@ -131,7 +135,7 @@ def validate_ticket(data):
             errors["service_id"] = "No such service."
     if data.get("has_documents") is not True:  # FR-02
         errors["has_documents"] = "Confirm you have the required documents."
-    if errors:
+    if errors or match is None:
         return None, errors
     return {"name": name.strip(), "email": email.strip().lower(),
             "student_id": f"{match[1]}-{match[2]}", "service_id": sid}, {}
@@ -143,7 +147,7 @@ def create_ticket():
     if not isinstance(data, dict):
         return problem(400, "Body must be a JSON object.")
     clean, errors = validate_ticket(data)
-    if errors:
+    if clean is None:
         return problem(422, "Invalid ticket.", errors)
     # FR-14: one active queue per student ID and email
     active, errors = join_conflict(clean["student_id"], clean["email"], clean["service_id"])

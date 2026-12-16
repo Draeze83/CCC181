@@ -15,26 +15,26 @@
 {% else %}
   <div class="table-responsive mb-4">
     <table class="table align-middle">
-      <caption>Last 7 days with tickets (Philippine time)</caption>
+      <caption>Last 7 days with tickets (Philippine time: GMT+8)</caption>
       <thead>
         <tr>
           <th scope="col">Day</th>
-          <th scope="col">Joined</th>
-          <th scope="col">Served</th>
-          <th scope="col">No-show</th>
-          <th scope="col">Left</th>
-          <th scope="col">Served %</th>
+          <th scope="col" class="text-center">Joined</th>
+          <th scope="col" class="text-center">Served</th>
+          <th scope="col" class="text-center">No-show</th>
+          <th scope="col" class="text-center">Left</th>
+          <th scope="col" class="text-center">Served %</th>
         </tr>
       </thead>
       <tbody>
         {% for d in days %}
           <tr>
             <th scope="row">{{ d.day.strftime("%b %d, %Y") }}</th>
-            <td>{{ d.joined }}</td>
-            <td>{{ d.served }}</td>
-            <td>{{ d.no_show }}</td>
-            <td>{{ d.left_queue }}</td>
-            <td>{{ d.served_pct }}%</td>
+            <td class="text-center">{{ d.joined }}</td>
+            <td class="text-center">{{ d.served }}</td>
+            <td class="text-center">{{ d.no_show }}</td>
+            <td class="text-center">{{ d.left_queue }}</td>
+            <td class="text-center">{{ d.served_pct }}%</td>
           </tr>
         {% endfor %}
       </tbody>
@@ -48,16 +48,16 @@
     <thead>
       <tr>
         <th scope="col">Service</th>
-        <th scope="col">Tickets</th>
-        <th scope="col">Average wait</th>
+        <th scope="col" class="text-center">Tickets</th>
+        <th scope="col" class="text-center">Average wait</th>
       </tr>
     </thead>
     <tbody>
       {% for s in services %}
         <tr>
           <th scope="row">{{ s.name }}</th>
-          <td>{{ s.tickets }}</td>
-          <td>{% if s.avg_wait is none %}–{% else %}{{ (s.avg_wait.total_seconds() // 60)|int }} min{% endif %}</td>
+          <td class="text-center">{{ s.tickets }}</td>
+          <td class="text-center">{% if s.avg_wait is none %}–{% else %}{{ (s.avg_wait.total_seconds() // 60)|int }} min{% endif %}</td>
         </tr>
       {% endfor %}
     </tbody>
@@ -68,14 +68,14 @@
 {% if outcomes %}
   <div class="table-responsive">
     <table class="table align-middle">
-      <caption>Served, no-show and left per service per day, last 7 days (FR-17)</caption>
+      <caption>Served, no-show and left per service per day, last 7 days</caption>
       <thead>
         <tr>
           <th scope="col">Day</th>
           <th scope="col">Service</th>
-          <th scope="col">Served</th>
-          <th scope="col">No-show</th>
-          <th scope="col">Left</th>
+          <th scope="col" class="text-center">Served</th>
+          <th scope="col" class="text-center">No-show</th>
+          <th scope="col" class="text-center">Left</th>
         </tr>
       </thead>
       <tbody>
@@ -83,9 +83,9 @@
           <tr>
             <th scope="row">{{ o.day.strftime("%b %d, %Y") }}</th>
             <td>{{ o.service }}</td>
-            <td>{{ o.served }}</td>
-            <td>{{ o.no_show }}</td>
-            <td>{{ o.left_queue }}</td>
+            <td class="text-center">{{ o.served }}</td>
+            <td class="text-center">{{ o.no_show }}</td>
+            <td class="text-center">{{ o.left_queue }}</td>
           </tr>
         {% endfor %}
       </tbody>

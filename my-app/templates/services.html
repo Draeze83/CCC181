@@ -16,11 +16,13 @@
       <div class="col-6 col-md-2">
         <label for="new-prefix" class="form-label">Prefix</label>
         <input id="new-prefix" name="prefix" type="text" maxlength="3" required
-               placeholder="E" class="form-control text-uppercase">
+               placeholder="A" 
+               class="form-control">
       </div>
       <div class="col-6 col-md-3">
         <label for="new-minutes" class="form-label">Average minutes</label>
-        <input id="new-minutes" name="avg_minutes" type="number" min="1" max="240" value="5" required
+        <input id="new-minutes" name="avg_minutes" type="number" min="1" max="240" value="" required
+               placeholder="5"
                class="form-control">
       </div>
       <div class="col-12 col-md-2">
@@ -35,11 +37,11 @@
     <caption>All services, including ones that are switched off</caption>
     <thead>
       <tr>
-        <th scope="col">Name</th>
-        <th scope="col">Prefix</th>
+        <th scope="col" >Name</th>
         <th scope="col">Average minutes</th>
-        <th scope="col">Active</th>
-        <th scope="col">Tickets</th>
+        <th scope="col" class="text-center">Prefix</th>
+        <th scope="col" class="text-center">Active</th>
+        <th scope="col" class="text-center">Tickets</th>
         <th scope="col">Actions</th>
       </tr>
     </thead>
@@ -51,20 +53,20 @@
             <input id="name-{{ s.id }}" name="name" form="edit-{{ s.id }}" type="text"
                    maxlength="80" required value="{{ s.name }}" class="form-control">
           </td>
-          <td>{{ s.prefix }}</td>
           <td>
             <label for="minutes-{{ s.id }}" class="visually-hidden">Average minutes for {{ s.name }}</label>
             <input id="minutes-{{ s.id }}" name="avg_minutes" form="edit-{{ s.id }}" type="number"
                    min="1" max="240" required value="{{ s.avg_minutes }}" class="form-control">
           </td>
-          <td>
-            <div class="form-check">
+          <td class="text-center">{{ s.prefix }}</td>
+          <td class="text-center">
+            <div class="form-check d-inline-block">
               <input id="active-{{ s.id }}" name="active" form="edit-{{ s.id }}" type="checkbox"
                      class="form-check-input" {% if s.is_active %}checked{% endif %}>
               <label for="active-{{ s.id }}" class="form-check-label">Active</label>
             </div>
           </td>
-          <td>{{ s.tickets|length }}</td>
+          <td class="text-center"> {{ s.tickets|length }}</td>
           <td>
             <div class="d-flex gap-2">
               <form id="edit-{{ s.id }}" method="post"
